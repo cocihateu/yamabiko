@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +42,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var trafficUpText: TextView
     private lateinit var trafficDownText: TextView
     private lateinit var lanesContainer: LinearLayout
+
+    private lateinit var appProxyModeGroup: RadioGroup
+    private lateinit var modeAllRadio: RadioButton
+    private lateinit var modeBypassRadio: RadioButton
+    private lateinit var modeAllowRadio: RadioButton
+    private lateinit var appProxySummaryText: TextView
+    private lateinit var selectAppsButton: MaterialButton
 
     private lateinit var configInput: EditText
     private lateinit var pasteButton: MaterialButton
@@ -83,6 +92,13 @@ class MainActivity : AppCompatActivity() {
         trafficDownText = findViewById(R.id.trafficDownText)
         lanesContainer = findViewById(R.id.lanesContainer)
 
+        appProxyModeGroup = findViewById(R.id.appProxyModeGroup)
+        modeAllRadio = findViewById(R.id.modeAllRadio)
+        modeBypassRadio = findViewById(R.id.modeBypassRadio)
+        modeAllowRadio = findViewById(R.id.modeAllowRadio)
+        appProxySummaryText = findViewById(R.id.appProxySummaryText)
+        selectAppsButton = findViewById(R.id.selectAppsButton)
+
         configInput = findViewById(R.id.configInput)
         pasteButton = findViewById(R.id.pasteButton)
         templateButton = findViewById(R.id.templateButton)
@@ -96,8 +112,33 @@ class MainActivity : AppCompatActivity() {
         configInput.setText(TunnelState.loadConfig(this))
         versionText.text = runCatching { Mobile.version() }.getOrDefault("yamabiko")
 
+        syncAppProxyUi()
         setupListeners()
         observeState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncAppProxyUi()
+    }
+
+    private fun syncAppProxyUi() {
+        val mode = TunnelState.loadAppProxyMode(this)
+        val checkedId = when (mode) {
+            AppProxyMode.ALL -> R.id.modeAllRadio
+            AppProxyMode.BYPASS -> R.id.modeBypassRadio
+            AppProxyMode.ALLOW -> R.id.modeAllowRadio
+        }
+        if (appProxyModeGroup.checkedRadioButtonId != checkedId) {
+            appProxyModeGroup.check(checkedId)
+        }
+        val count = TunnelState.loadAppProxyPackages(this).size
+        appProxySummaryText.text = if (mode == AppProxyMode.ALL) {
+            getString(R.string.summary_app_all)
+        } else {
+            getString(R.string.summary_app_count, count)
+        }
+        selectAppsButton.isEnabled = mode != AppProxyMode.ALL
     }
 
     private fun setupListeners() {
@@ -116,6 +157,20 @@ class MainActivity : AppCompatActivity() {
                     sendSwitchAction(selected, null)
                 }
             }
+        }
+
+        appProxyModeGroup.setOnCheckedChangeListener { _, checkedId ->
+            val mode = when (checkedId) {
+                R.id.modeBypassRadio -> AppProxyMode.BYPASS
+                R.id.modeAllowRadio -> AppProxyMode.ALLOW
+                else -> AppProxyMode.ALL
+            }
+            TunnelState.saveAppProxyMode(this, mode)
+            syncAppProxyUi()
+        }
+
+        selectAppsButton.setOnClickListener {
+            startActivity(Intent(this, AppPickerActivity::class.java))
         }
 
         pasteButton.setOnClickListener {
@@ -273,6 +328,12 @@ class MainActivity : AppCompatActivity() {
         val cfg = configInput.text.toString()
         if (cfg.isBlank()) {
             TunnelState.setError(getString(R.string.error_empty_config))
+            return
+        }
+        if (TunnelState.loadAppProxyMode(this) == AppProxyMode.ALLOW &&
+            TunnelState.loadAppProxyPackages(this).isEmpty()
+        ) {
+            TunnelState.setError(getString(R.string.error_allow_empty))
             return
         }
         TunnelState.saveConfig(this, cfg)

@@ -82,12 +82,13 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.p12"
+            keytool -list -keystore "$RUNNER_TEMP/release.p12" -storepass "$KEYSTORE_PASSWORD" > /dev/null
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Using custom release keystore"
+            echo "Using persistent release keystore"
           else
             echo "No KEYSTORE_BASE64 secret configured; Gradle will sign with the debug keystore"
           fi
@@ -95,13 +96,18 @@ jobs:
       - name: Build Android APK
         working-directory: mobile/android
         env:
-          VERSION_NAME: ${{ inputs.version }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ inputs.version != '' && inputs.version || format('1.0.{0}', github.run_number) }}
         run: |
           gradle assembleRelease --stacktrace
           mkdir -p dist
           APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
           test -n "$APK"
           cp "$APK" dist/yamabiko-android.apk
+          APKSIGNER="$(ls -1d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs dist/yamabiko-android.apk
+          fi
           (cd dist && sha256sum yamabiko-android.apk > SHA256SUMS)
           ls -lh dist
 

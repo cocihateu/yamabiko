@@ -17,8 +17,25 @@
     <string name="btn_clear_log">Clear</string>
 
     <string name="section_runtime">Tunnel</string>
+    <string name="section_app_proxy">Per-app proxy</string>
     <string name="section_config">Configuration (TOML)</string>
     <string name="section_log">Log</string>
+
+    <string name="mode_app_all">Proxy all apps</string>
+    <string name="mode_app_bypass">Bypass selected apps</string>
+    <string name="mode_app_allow">Proxy only selected apps</string>
+    <string name="btn_select_apps">Select apps</string>
+    <string name="hint_app_proxy_reconnect">Changes take effect the next time you connect.</string>
+    <string name="summary_app_all">All apps (except yamabiko)</string>
+    <string name="summary_app_count">%1$d app(s) selected</string>
+
+    <string name="title_app_picker">Select apps</string>
+    <string name="btn_back">Back</string>
+    <string name="btn_done">Done</string>
+    <string name="btn_clear_selection">Clear</string>
+    <string name="hint_search_apps">Search by name or package</string>
+    <string name="label_show_system">Show system apps</string>
+    <string name="picker_selected_count">Selected: %1$d</string>
 
     <string name="label_exit">Exit</string>
     <string name="label_sent">Sent</string>
@@ -32,6 +49,7 @@
     <string name="msg_no_logs">No logs yet.</string>
 
     <string name="error_empty_config">Configuration cannot be empty.</string>
+    <string name="error_allow_empty">Please select at least one app in allow-list mode.</string>
     <string name="error_vpn_denied">VPN permission denied.</string>
     <string name="error_establish_failed">Failed to establish VPN interface.</string>
     <string name="error_tunnel_stopped">Tunnel stopped unexpectedly.</string>

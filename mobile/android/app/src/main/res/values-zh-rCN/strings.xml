@@ -17,8 +17,25 @@
     <string name="btn_clear_log">清空</string>
 
     <string name="section_runtime">隧道状态</string>
+    <string name="section_app_proxy">分应用代理</string>
     <string name="section_config">配置 (TOML)</string>
     <string name="section_log">日志</string>
+
+    <string name="mode_app_all">代理全部应用</string>
+    <string name="mode_app_bypass">绕过所选应用（黑名单）</string>
+    <string name="mode_app_allow">仅代理所选应用（白名单）</string>
+    <string name="btn_select_apps">选择应用</string>
+    <string name="hint_app_proxy_reconnect">修改将在下次连接时生效。</string>
+    <string name="summary_app_all">全部应用（自动排除自身）</string>
+    <string name="summary_app_count">已选择 %1$d 个应用</string>
+
+    <string name="title_app_picker">选择应用</string>
+    <string name="btn_back">返回</string>
+    <string name="btn_done">完成</string>
+    <string name="btn_clear_selection">清空</string>
+    <string name="hint_search_apps">搜索应用名称或包名</string>
+    <string name="label_show_system">显示系统应用</string>
+    <string name="picker_selected_count">已选: %1$d</string>
 
     <string name="label_exit">出口节点</string>
     <string name="label_sent">上传</string>
@@ -32,6 +49,7 @@
     <string name="msg_no_logs">暂无日志。</string>
 
     <string name="error_empty_config">配置不能为空。</string>
+    <string name="error_allow_empty">白名单模式下请至少选择一个应用。</string>
     <string name="error_vpn_denied">未授予 VPN 权限。</string>
     <string name="error_establish_failed">创建 VPN 接口失败。</string>
     <string name="error_tunnel_stopped">隧道意外停止。</string>

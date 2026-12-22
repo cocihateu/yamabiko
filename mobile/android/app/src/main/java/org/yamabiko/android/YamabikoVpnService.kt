@@ -111,6 +111,12 @@ class YamabikoVpnService : VpnService() {
                 finishService(getString(R.string.error_empty_config))
                 return
             }
+            val appMode = TunnelState.loadAppProxyMode(this)
+            val selectedApps = TunnelState.loadAppProxyPackages(this)
+            if (appMode == AppProxyMode.ALLOW && selectedApps.isEmpty()) {
+                finishService(getString(R.string.error_allow_empty))
+                return
+            }
 
             pollJob?.cancel()
             pollJob = null
@@ -164,8 +170,38 @@ class YamabikoVpnService : VpnService() {
                     builder.setMetered(false)
                 }
 
-                // Prevent yamabiko's own outbound server and direct sockets from looping into TUN.
-                runCatching { builder.addDisallowedApplication(packageName) }
+                // Apply per-app routing. Never mix addAllowedApplication and
+                // addDisallowedApplication on the same Builder.
+                when (appMode) {
+                    AppProxyMode.ALL -> {
+                        runCatching { builder.addDisallowedApplication(packageName) }
+                        TunnelState.appendLogs("per-app: ALL (bypass self)")
+                    }
+                    AppProxyMode.BYPASS -> {
+                        runCatching { builder.addDisallowedApplication(packageName) }
+                        var applied = 0
+                        for (pkg in selectedApps) {
+                            if (pkg != packageName) {
+                                runCatching { builder.addDisallowedApplication(pkg) }
+                                    .onSuccess { applied++ }
+                            }
+                        }
+                        TunnelState.appendLogs("per-app: BYPASS $applied app(s)")
+                    }
+                    AppProxyMode.ALLOW -> {
+                        var applied = 0
+                        for (pkg in selectedApps) {
+                            if (pkg != packageName) {
+                                runCatching { builder.addAllowedApplication(pkg) }
+                                    .onSuccess { applied++ }
+                            }
+                        }
+                        if (applied == 0) {
+                            throw IllegalStateException(getString(R.string.error_allow_empty))
+                        }
+                        TunnelState.appendLogs("per-app: ALLOW $applied app(s)")
+                    }
+                }
 
                 val pfd = builder.establish()
                     ?: throw IllegalStateException(getString(R.string.error_establish_failed))

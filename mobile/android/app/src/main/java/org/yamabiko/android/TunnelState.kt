@@ -16,6 +16,12 @@ enum class VpnStatus {
     STOPPING
 }
 
+enum class AppProxyMode {
+    ALL,
+    BYPASS,
+    ALLOW
+}
+
 data class LaneInfo(
     val name: String,
     val exit: String,
@@ -37,6 +43,8 @@ data class TunnelUiState(
 object TunnelState {
     private const val PREFS_NAME = "yamabiko_prefs"
     private const val KEY_CONFIG = "config_toml"
+    private const val KEY_APP_PROXY_MODE = "app_proxy_mode"
+    private const val KEY_APP_PROXY_PACKAGES = "app_proxy_packages"
     private const val MAX_LOGS = 500
 
     val DEFAULT_CONFIG = """
@@ -153,6 +161,48 @@ object TunnelState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CONFIG, config)
+            .apply()
+    }
+
+    fun loadAppProxyMode(context: Context): AppProxyMode {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_APP_PROXY_MODE, null)
+        return runCatching {
+            if (raw != null) AppProxyMode.valueOf(raw) else AppProxyMode.ALL
+        }.getOrDefault(AppProxyMode.ALL)
+    }
+
+    fun saveAppProxyMode(context: Context, mode: AppProxyMode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_APP_PROXY_MODE, mode.name)
+            .apply()
+    }
+
+    fun loadAppProxyPackages(context: Context): Set<String> {
+        val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(KEY_APP_PROXY_PACKAGES, null)
+        val copy = HashSet<String>()
+        if (stored != null) {
+            for (pkg in stored) {
+                if (pkg.isNotBlank() && pkg != context.packageName) {
+                    copy.add(pkg)
+                }
+            }
+        }
+        return copy
+    }
+
+    fun saveAppProxyPackages(context: Context, packages: Set<String>) {
+        val clean = HashSet<String>()
+        for (pkg in packages) {
+            if (pkg.isNotBlank() && pkg != context.packageName) {
+                clean.add(pkg)
+            }
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putStringSet(KEY_APP_PROXY_PACKAGES, clean)
             .apply()
     }
 
