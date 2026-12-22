@@ -112,34 +112,20 @@
                     android:textSize="24sp"
                     android:textStyle="bold" />
 
-                <!-- Glanceable Mode & IPv4 chips -->
+                <!-- Glanceable IPv4 chip -->
                 <LinearLayout
+                    android:id="@+id/heroChipsRow"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/heroModeChip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_pill"
-                        android:backgroundTint="@color/bg_card_subtle"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="5dp"
-                        android:text="@string/mode_chip_all"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
+                    android:orientation="horizontal"
+                    android:visibility="gone">
 
                     <TextView
                         android:id="@+id/heroIpv4Chip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
                         android:background="@drawable/bg_pill"
                         android:backgroundTint="@color/brand_primary_container"
                         android:clickable="true"

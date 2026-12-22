@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pqBadge: TextView
     private lateinit var uptimeText: TextView
     private lateinit var heroExitText: TextView
-    private lateinit var heroModeChip: TextView
+    private lateinit var heroChipsRow: View
     private lateinit var heroIpv4Chip: TextView
     private lateinit var errorCard: MaterialCardView
     private lateinit var errorText: TextView
@@ -197,7 +197,7 @@ class MainActivity : AppCompatActivity() {
         pqBadge = findViewById(R.id.pqBadge)
         uptimeText = findViewById(R.id.uptimeText)
         heroExitText = findViewById(R.id.heroExitText)
-        heroModeChip = findViewById(R.id.heroModeChip)
+        heroChipsRow = findViewById(R.id.heroChipsRow)
         heroIpv4Chip = findViewById(R.id.heroIpv4Chip)
         errorCard = findViewById(R.id.errorCard)
         errorText = findViewById(R.id.errorText)
@@ -275,10 +275,6 @@ class MainActivity : AppCompatActivity() {
                     sendServiceAction(YamabikoVpnService.ACTION_STOP)
                 VpnStatus.STOPPING -> Unit
             }
-        }
-
-        heroModeChip.setOnClickListener {
-            startActivity(Intent(this, AppPickerActivity::class.java))
         }
 
         heroIpv4Chip.setOnClickListener {
@@ -391,12 +387,9 @@ class MainActivity : AppCompatActivity() {
         }
         settingsPerAppSummary.text = modeSummary
 
-        heroModeChip.text = when (mode) {
-            AppProxyMode.ALL -> getString(R.string.mode_chip_all)
-            AppProxyMode.BYPASS -> getString(R.string.mode_chip_bypass, count)
-            AppProxyMode.ALLOW -> getString(R.string.mode_chip_allow, count)
-        }
-        heroIpv4Chip.visibility = if (ipv4Only) View.VISIBLE else View.GONE
+        val chipVis = if (ipv4Only) View.VISIBLE else View.GONE
+        heroChipsRow.visibility = chipVis
+        heroIpv4Chip.visibility = chipVis
     }
 
     private fun observeState() {
