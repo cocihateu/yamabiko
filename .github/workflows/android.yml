@@ -1,0 +1,116 @@
+name: android
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional version name embedded in the APK
+        required: false
+        default: ""
+  push:
+    branches: [main, master]
+    paths:
+      - "mobile/**"
+      - "internal/yamabiko/tunnel.go"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Verify Go build and mobile tests
+        run: |
+          go build ./...
+          go vet ./...
+          go test -race -v ./mobile
+
+      - name: Detect Android NDK and accept SDK licenses
+        run: |
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
+          if [ -z "$NDK_DIR" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+            NDK_DIR="$(ls -1d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            echo "::error::Android NDK not found on runner"
+            exit 1
+          fi
+          echo "Using ANDROID_NDK_HOME=$NDK_DIR"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+
+      - name: Build yamabiko.aar with gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          go get golang.org/x/mobile/bind@latest
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          gomobile init
+          mkdir -p mobile/android/app/libs
+          gomobile bind -v \
+            -target=android/arm64,android/arm \
+            -androidapi 24 \
+            -javapkg=org.yamabiko.core \
+            -ldflags="-s -w" \
+            -o mobile/android/app/libs/yamabiko.aar \
+            ./mobile
+          git checkout -- go.mod go.sum
+          ls -lh mobile/android/app/libs/yamabiko.aar
+
+      - name: Prepare optional release signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using custom release keystore"
+          else
+            echo "No KEYSTORE_BASE64 secret configured; Gradle will sign with the debug keystore"
+          fi
+
+      - name: Build Android APK
+        working-directory: mobile/android
+        env:
+          VERSION_NAME: ${{ inputs.version }}
+        run: |
+          gradle assembleRelease --stacktrace
+          mkdir -p dist
+          APK="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          test -n "$APK"
+          cp "$APK" dist/yamabiko-android.apk
+          (cd dist && sha256sum yamabiko-android.apk > SHA256SUMS)
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yamabiko-android-apk
+          path: mobile/android/dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yamabiko-aar
+          path: mobile/android/app/libs/yamabiko.aar

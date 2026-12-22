@@ -37,6 +37,7 @@ var tunnel struct {
 	cancel  context.CancelFunc
 	done    chan struct{}
 	in      chan []byte
+	fdDev   *fdDevice
 	run     *yamabiko.Tunnel
 	lastErr string
 }
@@ -167,10 +168,13 @@ func InputPacket(packet []byte) {
 // when none is running.
 func StopTunnel() {
 	tunnel.Lock()
-	cancel, done := tunnel.cancel, tunnel.done
+	cancel, done, fdDev := tunnel.cancel, tunnel.done, tunnel.fdDev
 	tunnel.Unlock()
 	if cancel == nil {
 		return
+	}
+	if fdDev != nil {
+		_ = fdDev.Close()
 	}
 	cancel()
 	<-done
