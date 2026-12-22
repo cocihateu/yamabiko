@@ -27,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.launch
 import org.yamabiko.core.mobile.Mobile
 
@@ -39,10 +40,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var runtimeCard: MaterialCardView
     private lateinit var activeExitText: TextView
     private lateinit var switchExitButton: MaterialButton
+    private lateinit var lossText: TextView
+    private lateinit var rttText: TextView
+    private lateinit var fecText: TextView
     private lateinit var trafficUpText: TextView
     private lateinit var trafficDownText: TextView
+    private lateinit var pathsLabel: TextView
+    private lateinit var pathsText: TextView
     private lateinit var lanesContainer: LinearLayout
 
+    private lateinit var ipv4OnlySwitch: MaterialSwitch
     private lateinit var appProxyModeGroup: RadioGroup
     private lateinit var modeAllRadio: RadioButton
     private lateinit var modeBypassRadio: RadioButton
@@ -88,10 +95,16 @@ class MainActivity : AppCompatActivity() {
         runtimeCard = findViewById(R.id.runtimeCard)
         activeExitText = findViewById(R.id.activeExitText)
         switchExitButton = findViewById(R.id.switchExitButton)
+        lossText = findViewById(R.id.lossText)
+        rttText = findViewById(R.id.rttText)
+        fecText = findViewById(R.id.fecText)
         trafficUpText = findViewById(R.id.trafficUpText)
         trafficDownText = findViewById(R.id.trafficDownText)
+        pathsLabel = findViewById(R.id.pathsLabel)
+        pathsText = findViewById(R.id.pathsText)
         lanesContainer = findViewById(R.id.lanesContainer)
 
+        ipv4OnlySwitch = findViewById(R.id.ipv4OnlySwitch)
         appProxyModeGroup = findViewById(R.id.appProxyModeGroup)
         modeAllRadio = findViewById(R.id.modeAllRadio)
         modeBypassRadio = findViewById(R.id.modeBypassRadio)
@@ -123,6 +136,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncAppProxyUi() {
+        ipv4OnlySwitch.isChecked = TunnelState.loadIpv4Only(this)
         val mode = TunnelState.loadAppProxyMode(this)
         val checkedId = when (mode) {
             AppProxyMode.ALL -> R.id.modeAllRadio
@@ -157,6 +171,10 @@ class MainActivity : AppCompatActivity() {
                     sendSwitchAction(selected, null)
                 }
             }
+        }
+
+        ipv4OnlySwitch.setOnCheckedChangeListener { _, isChecked ->
+            TunnelState.saveIpv4Only(this, isChecked)
         }
 
         appProxyModeGroup.setOnCheckedChangeListener { _, checkedId ->
@@ -261,8 +279,36 @@ class MainActivity : AppCompatActivity() {
             runtimeCard.visibility = View.VISIBLE
             activeExitText.text = st.activeExit.ifEmpty { "-" }
             switchExitButton.visibility = if (st.exits.size > 1) View.VISIBLE else View.GONE
+            lossText.text = TunnelState.formatLossPct(st.lossPct)
+            rttText.text = if (st.rttMs > 0.0) {
+                "${st.rttMs.toInt()} ms (min ${st.minRttMs.toInt()} ms)"
+            } else {
+                "-"
+            }
+            fecText.text = if (st.delivered > 0L) {
+                "${st.recovered} / ${st.delivered}"
+            } else {
+                "${st.recovered}"
+            }
             trafficUpText.text = TunnelState.formatBytes(st.bytesUp)
             trafficDownText.text = TunnelState.formatBytes(st.bytesDown)
+            if (st.paths.isNotEmpty()) {
+                pathsLabel.visibility = View.VISIBLE
+                pathsText.visibility = View.VISIBLE
+                pathsText.text = st.paths.joinToString("\n") { p ->
+                    val mark = when {
+                        p.dead -> "×"
+                        p.active -> "●"
+                        else -> "○"
+                    }
+                    val loss = p.lossPct?.let { TunnelState.formatLossPct(it) } ?: "--"
+                    val rtt = if (p.rttMs > 0L) "${p.rttMs} ms" else "-"
+                    "$mark #${p.id}  loss $loss  rtt $rtt  ↑${p.sent} ↓${p.received}"
+                }
+            } else {
+                pathsLabel.visibility = View.GONE
+                pathsText.visibility = View.GONE
+            }
             renderLanes(st)
         } else {
             runtimeCard.visibility = View.GONE

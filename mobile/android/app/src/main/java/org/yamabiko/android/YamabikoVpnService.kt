@@ -113,6 +113,7 @@ class YamabikoVpnService : VpnService() {
             }
             val appMode = TunnelState.loadAppProxyMode(this)
             val selectedApps = TunnelState.loadAppProxyPackages(this)
+            val ipv4Only = TunnelState.loadIpv4Only(this)
             if (appMode == AppProxyMode.ALLOW && selectedApps.isEmpty()) {
                 finishService(getString(R.string.error_allow_empty))
                 return
@@ -128,7 +129,10 @@ class YamabikoVpnService : VpnService() {
                 runCatching { Mobile.stopTunnel() }
 
                 val stateDir = File(filesDir, "yamabiko").apply { mkdirs() }
-                val settingsJson = Mobile.startTunnelDeferred(config, stateDir.absolutePath)
+                if (ipv4Only) {
+                    TunnelState.appendLogs("exit-ip: IPv4-only")
+                }
+                val settingsJson = Mobile.startTunnelDeferredWithOptions(config, stateDir.absolutePath, ipv4Only)
                 if (stopping) {
                     runCatching { Mobile.stopTunnel() }
                     finishService(null)
@@ -320,6 +324,7 @@ class YamabikoVpnService : VpnService() {
             getString(
                 R.string.notif_connected_detail,
                 st.activeExit,
+                TunnelState.formatLossPct(st.lossPct),
                 TunnelState.formatBytes(st.bytesUp),
                 TunnelState.formatBytes(st.bytesDown)
             )

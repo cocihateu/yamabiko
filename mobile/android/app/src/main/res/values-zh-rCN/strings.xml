@@ -38,6 +38,12 @@
     <string name="picker_selected_count">已选: %1$d</string>
 
     <string name="label_exit">出口节点</string>
+    <string name="label_loss">丢包率</string>
+    <string name="label_rtt">延迟</string>
+    <string name="label_fec_recovered">FEC 恢复</string>
+    <string name="label_paths">多路径状态</string>
+    <string name="label_ipv4_only">只走 IPv4 出口</string>
+    <string name="hint_ipv4_only">屏蔽 IPv6 并自动忽略配置中的 IPv6 隧道地址，下次连接生效。</string>
     <string name="label_sent">上传</string>
     <string name="label_received">下载</string>
     <string name="hint_config">粘贴 yamabiko TOML 配置（需包含 tun-addr，不要设置 socks-listen）</string>
@@ -55,5 +61,5 @@
     <string name="error_tunnel_stopped">隧道意外停止。</string>
 
     <string name="notif_channel_name">yamabiko VPN</string>
-    <string name="notif_connected_detail">%1$s · ↑ %2$s · ↓ %3$s</string>
+    <string name="notif_connected_detail">%1$s · 丢包 %2$s · ↑ %3$s · ↓ %4$s</string>
 </resources>

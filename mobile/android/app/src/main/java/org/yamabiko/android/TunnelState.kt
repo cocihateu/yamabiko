@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.json.JSONObject
+import java.util.Locale
 
 enum class VpnStatus {
     DISCONNECTED,
@@ -29,12 +30,29 @@ data class LaneInfo(
     val closed: Boolean
 )
 
+data class PathInfo(
+    val id: Int,
+    val active: Boolean,
+    val dead: Boolean,
+    val rttMs: Long,
+    val lossPct: Double?,
+    val sent: Long,
+    val received: Long
+)
+
 data class TunnelUiState(
     val status: VpnStatus = VpnStatus.DISCONNECTED,
     val error: String? = null,
     val activeExit: String = "",
     val exits: List<String> = emptyList(),
     val lanes: List<LaneInfo> = emptyList(),
+    val lossPct: Double = 0.0,
+    val rttMs: Double = 0.0,
+    val minRttMs: Double = 0.0,
+    val delivered: Long = 0L,
+    val recovered: Long = 0L,
+    val secured: Boolean = false,
+    val paths: List<PathInfo> = emptyList(),
     val bytesUp: Long = 0L,
     val bytesDown: Long = 0L,
     val logs: List<String> = emptyList()
@@ -45,6 +63,7 @@ object TunnelState {
     private const val KEY_CONFIG = "config_toml"
     private const val KEY_APP_PROXY_MODE = "app_proxy_mode"
     private const val KEY_APP_PROXY_PACKAGES = "app_proxy_packages"
+    private const val KEY_IPV4_ONLY = "ipv4_only"
     private const val MAX_LOGS = 500
 
     val DEFAULT_CONFIG = """
@@ -77,6 +96,13 @@ object TunnelState {
                     activeExit = "",
                     exits = emptyList(),
                     lanes = emptyList(),
+                    lossPct = 0.0,
+                    rttMs = 0.0,
+                    minRttMs = 0.0,
+                    delivered = 0L,
+                    recovered = 0L,
+                    secured = false,
+                    paths = emptyList(),
                     bytesUp = 0L,
                     bytesDown = 0L
                 )
@@ -106,6 +132,39 @@ object TunnelState {
             val stats = json.optJSONObject("stats")
             val up = stats?.optLong("bytes_up", 0L) ?: 0L
             val down = stats?.optLong("bytes_down", 0L) ?: 0L
+            val lossPct = finiteNonNegative(stats?.optDouble("loss_pct", 0.0))
+            val rttMs = finiteNonNegative(stats?.optDouble("rtt_ms", 0.0))
+            val minRttMs = finiteNonNegative(stats?.optDouble("min_rtt_ms", 0.0))
+            val delivered = stats?.optLong("delivered", 0L) ?: 0L
+            val recovered = stats?.optLong("recovered", 0L) ?: 0L
+            val secured = stats?.optBoolean("secured", false) ?: false
+
+            val pathsArr = json.optJSONArray("paths")
+            val paths = buildList {
+                if (pathsArr != null) {
+                    for (i in 0 until pathsArr.length()) {
+                        val p = pathsArr.optJSONObject(i) ?: continue
+                        val lossRatio = if (p.has("loss") && !p.isNull("loss")) {
+                            val v = p.optDouble("loss", Double.NaN)
+                            if (v.isFinite() && v >= 0.0) v * 100.0 else null
+                        } else {
+                            null
+                        }
+                        add(
+                            PathInfo(
+                                id = p.optInt("id", i),
+                                active = p.optBoolean("active", false),
+                                dead = p.optBoolean("dead", false),
+                                rttMs = p.optLong("rtt_ms", 0L),
+                                lossPct = lossRatio,
+                                sent = p.optLong("sent", 0L),
+                                received = p.optLong("received", 0L)
+                            )
+                        )
+                    }
+                }
+            }
+
             val lanesArr = json.optJSONArray("lanes")
             val lanes = buildList {
                 if (lanesArr != null) {
@@ -127,6 +186,13 @@ object TunnelState {
                     activeExit = active,
                     exits = exits,
                     lanes = lanes,
+                    lossPct = lossPct,
+                    rttMs = rttMs,
+                    minRttMs = minRttMs,
+                    delivered = delivered,
+                    recovered = recovered,
+                    secured = secured,
+                    paths = paths,
                     bytesUp = up,
                     bytesDown = down
                 )
@@ -204,6 +270,26 @@ object TunnelState {
             .edit()
             .putStringSet(KEY_APP_PROXY_PACKAGES, clean)
             .apply()
+    }
+
+    fun loadIpv4Only(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_IPV4_ONLY, false)
+    }
+
+    fun saveIpv4Only(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_IPV4_ONLY, enabled)
+            .apply()
+    }
+
+    fun formatLossPct(pct: Double): String {
+        return String.format(Locale.US, "%.2f%%", finiteNonNegative(pct))
+    }
+
+    private fun finiteNonNegative(v: Double?): Double {
+        return if (v != null && v.isFinite() && v >= 0.0) v else 0.0
     }
 
     fun formatBytes(bytes: Long): String {

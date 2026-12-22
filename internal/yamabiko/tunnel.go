@@ -76,6 +76,9 @@ type TunnelOptions struct {
 	// desk's probes found, and the copies of the lists named by address,
 	// are kept between runs. Empty keeps nothing, and fetches no list.
 	StateDir string
+	// IPv4Only strips any IPv6 address from tun-addr and forces
+	// [route] ipv6 = "block" without modifying the caller's saved config.
+	IPv4Only bool
 }
 
 // Tunnel is a running tunnel, as RunTunnel's ready is given it.
@@ -142,6 +145,13 @@ func parseRouteSplit(raw string) (string, error) {
 // metrics are not listened on (Tunnel.Control answers instead); and the
 // password comes from the text.
 func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt TunnelOptions, ready func(TunnelSettings, *Tunnel)) error {
+	if opt.IPv4Only {
+		var ferr error
+		config, ferr = forceIPv4Config(config)
+		if ferr != nil {
+			return ferr
+		}
+	}
 	doc, err := conf.Parse(config)
 	if err != nil {
 		return err
@@ -715,3 +725,81 @@ func (r *directRouter) RouteOutbound(pkt []byte) bool {
 }
 
 func (r *directRouter) RouteInbound([]byte) bool { return true }
+
+// forceIPv4Config rewrites a yamabiko config in memory so IPv6 is blocked
+// (route.ipv6 = "block") and any IPv6 tunnel address is removed from tun-addr.
+func forceIPv4Config(raw []byte) ([]byte, error) {
+	doc, err := conf.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	v4, _ := tunAddrs(doc)
+	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+	out := make([]string, 0, len(lines)+3)
+	section := ""
+	routeHeaderIdx := -1
+	replacedIPv6 := false
+
+	for _, line := range lines {
+		clean := strings.TrimSpace(stripConfigComment(line))
+		if strings.HasPrefix(clean, "[") && strings.HasSuffix(clean, "]") {
+			section = strings.TrimSpace(clean[1 : len(clean)-1])
+			if section == "route" && routeHeaderIdx < 0 {
+				routeHeaderIdx = len(out)
+			}
+			out = append(out, line)
+			continue
+		}
+		if eq := strings.IndexByte(clean, '='); eq > 0 {
+			key := strings.TrimSpace(clean[:eq])
+			if section == "" && key == "tun-addr" && v4.IsValid() {
+				out = append(out, `tun-addr = "`+v4.String()+`"`)
+				continue
+			}
+			if section == "route" && key == "ipv6" {
+				out = append(out, `ipv6 = "block"`)
+				replacedIPv6 = true
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+
+	if routeHeaderIdx >= 0 && !replacedIPv6 {
+		inserted := make([]string, 0, len(out)+1)
+		inserted = append(inserted, out[:routeHeaderIdx+1]...)
+		inserted = append(inserted, `ipv6 = "block"`)
+		inserted = append(inserted, out[routeHeaderIdx+1:]...)
+		out = inserted
+	} else if routeHeaderIdx < 0 {
+		out = append(out, "", "[route]", `ipv6 = "block"`)
+	}
+	return []byte(strings.Join(out, "\n") + "\n"), nil
+}
+
+func stripConfigComment(s string) string {
+	var quote byte
+	escaped := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if quote == '"' && c == '\\' && !escaped {
+				escaped = true
+				continue
+			}
+			if c == quote && !escaped {
+				quote = 0
+			}
+			escaped = false
+			continue
+		}
+		if c == '"' || c == '\'' {
+			quote = c
+			continue
+		}
+		if c == '#' {
+			return s[:i]
+		}
+	}
+	return s
+}

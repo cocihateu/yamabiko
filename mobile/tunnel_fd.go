@@ -117,6 +117,13 @@ func (d *fdDevice) Close() error {
 // Android VpnService can build the TUN interface and then pass its detached fd
 // to AttachTunnelFd.
 func StartTunnelDeferred(config, stateDir string) (string, error) {
+	return StartTunnelDeferredWithOptions(config, stateDir, false)
+}
+
+// StartTunnelDeferredWithOptions is StartTunnelDeferred with optional
+// runtime overrides (ipv4Only blocks IPv6 and strips any IPv6 tunnel address
+// without modifying the saved configuration).
+func StartTunnelDeferredWithOptions(config, stateDir string, ipv4Only bool) (string, error) {
 	tunnel.Lock()
 	if tunnel.cancel != nil {
 		tunnel.Unlock()
@@ -135,7 +142,7 @@ func StartTunnelDeferred(config, stateDir string) (string, error) {
 	ready := make(chan up, 1)
 	failed := make(chan error, 1)
 	go func() {
-		err := yamabiko.RunTunnel(ctx, []byte(config), dev, yamabiko.TunnelOptions{StateDir: stateDir},
+		err := yamabiko.RunTunnel(ctx, []byte(config), dev, yamabiko.TunnelOptions{StateDir: stateDir, IPv4Only: ipv4Only},
 			func(s yamabiko.TunnelSettings, t *yamabiko.Tunnel) { ready <- up{s, t} })
 		_ = dev.Close()
 		tunnel.Lock()

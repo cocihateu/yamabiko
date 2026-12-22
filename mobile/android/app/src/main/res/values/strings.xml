@@ -38,6 +38,12 @@
     <string name="picker_selected_count">Selected: %1$d</string>
 
     <string name="label_exit">Exit</string>
+    <string name="label_loss">Loss</string>
+    <string name="label_rtt">RTT</string>
+    <string name="label_fec_recovered">FEC recovered</string>
+    <string name="label_paths">Paths</string>
+    <string name="label_ipv4_only">IPv4-only exit</string>
+    <string name="hint_ipv4_only">Block IPv6 and ignore IPv6 tunnel addresses in config. Applies on next connect.</string>
     <string name="label_sent">Sent</string>
     <string name="label_received">Received</string>
     <string name="hint_config">Paste yamabiko TOML configuration (tun-addr, no socks-listen)</string>
@@ -55,5 +61,5 @@
     <string name="error_tunnel_stopped">Tunnel stopped unexpectedly.</string>
 
     <string name="notif_channel_name">yamabiko VPN</string>
-    <string name="notif_connected_detail">%1$s · ↑ %2$s · ↓ %3$s</string>
+    <string name="notif_connected_detail">%1$s · Loss %2$s · ↑ %3$s · ↓ %4$s</string>
 </resources>
