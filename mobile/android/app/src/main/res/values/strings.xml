@@ -40,7 +40,7 @@
     <string name="mode_chip_all">All apps</string>
     <string name="mode_chip_bypass">Bypass · %1$d</string>
     <string name="mode_chip_allow">Allow · %1$d</string>
-    <string name="badge_pq">PQC</string>
+    <string name="badge_pq">Quantum-safe</string>
     <string name="msg_pq_info">Post-quantum encryption active (ML-KEM-768)</string>
     <string name="fmt_total_bytes">Total %1$s</string>
     <string name="chip_ipv4_only">IPv4 only</string>
@@ -58,8 +58,8 @@
 
     <string name="label_exit">Exit</string>
     <string name="label_loss">Loss</string>
-    <string name="label_rtt">RTT</string>
-    <string name="label_paths">Paths</string>
+    <string name="label_rtt">Ping</string>
+    <string name="label_paths">Parallel channels</string>
     <string name="label_ipv4_only">IPv4-only exit</string>
     <string name="hint_ipv4_only">Block IPv6 and ignore IPv6 tunnel addresses in config.</string>
     <string name="label_sent">Upload</string>
@@ -67,9 +67,19 @@
     <string name="label_version">Version</string>
     <string name="label_auto_scroll">Auto-scroll</string>
 
-    <string name="hint_fec_idle">FEC --</string>
-    <string name="fmt_fec_ratio">FEC %1$d / %2$d</string>
-    <string name="fmt_fec_count">FEC %1$d</string>
+    <string name="hint_fec_idle">Recovered --</string>
+    <string name="fmt_fec_ratio">Recovered %1$d / %2$d</string>
+    <string name="fmt_fec_count">Recovered %1$d</string>
+    <string name="msg_fec_info">Auto-recovered lost packets locally without waiting for retransmission (FEC)</string>
+    <string name="msg_paths_info">Parallel channels share traffic across multiple connections with backup (green = active, gray = standby, red = offline)</string>
+    <string name="col_path_channel">Channel</string>
+    <string name="col_path_loss">Loss</string>
+    <string name="col_path_rtt">Ping</string>
+    <string name="col_path_packets">Packets</string>
+    <string name="fmt_path_name">Ch %1$d</string>
+    <string name="fmt_paths_active">%1$d active</string>
+    <string name="fmt_paths_standby">%1$d standby</string>
+    <string name="fmt_paths_dead">%1$d offline</string>
     <string name="hint_min_rtt_idle">Min --</string>
     <string name="fmt_min_rtt">Min %1$d ms</string>
     <string name="fmt_log_lines">%1$d lines</string>

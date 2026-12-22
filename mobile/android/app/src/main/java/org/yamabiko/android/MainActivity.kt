@@ -64,6 +64,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var errorText: TextView
     private lateinit var toggleButton: MaterialButton
 
+    private lateinit var lossTile: View
     private lateinit var lossText: TextView
     private lateinit var fecText: TextView
     private lateinit var rttText: TextView
@@ -77,7 +78,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var exitSwitchRow: View
     private lateinit var switchExitButton: MaterialButton
     private lateinit var lanesContainer: LinearLayout
-    private lateinit var pathsLabel: TextView
+    private lateinit var pathsHeaderRow: View
+    private lateinit var pathsSummaryText: TextView
+    private lateinit var pathsColumnsHeader: View
     private lateinit var pathsContainer: LinearLayout
 
     // Config tab views
@@ -200,6 +203,7 @@ class MainActivity : AppCompatActivity() {
         errorText = findViewById(R.id.errorText)
         toggleButton = findViewById(R.id.toggleButton)
 
+        lossTile = findViewById(R.id.lossTile)
         lossText = findViewById(R.id.lossText)
         fecText = findViewById(R.id.fecText)
         rttText = findViewById(R.id.rttText)
@@ -213,7 +217,9 @@ class MainActivity : AppCompatActivity() {
         exitSwitchRow = findViewById(R.id.exitSwitchRow)
         switchExitButton = findViewById(R.id.switchExitButton)
         lanesContainer = findViewById(R.id.lanesContainer)
-        pathsLabel = findViewById(R.id.pathsLabel)
+        pathsHeaderRow = findViewById(R.id.pathsHeaderRow)
+        pathsSummaryText = findViewById(R.id.pathsSummaryText)
+        pathsColumnsHeader = findViewById(R.id.pathsColumnsHeader)
         pathsContainer = findViewById(R.id.pathsContainer)
 
         configInput = findViewById(R.id.configInput)
@@ -281,6 +287,14 @@ class MainActivity : AppCompatActivity() {
 
         pqBadge.setOnClickListener {
             toast(getString(R.string.msg_pq_info))
+        }
+
+        lossTile.setOnClickListener {
+            toast(getString(R.string.msg_fec_info))
+        }
+
+        pathsHeaderRow.setOnClickListener {
+            toast(getString(R.string.msg_paths_info))
         }
 
         switchExitButton.setOnClickListener {
@@ -570,10 +584,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderPaths(st: TunnelUiState, visible: Boolean) {
-        pathsLabel.visibility = if (visible) View.VISIBLE else View.GONE
-        pathsContainer.visibility = if (visible) View.VISIBLE else View.GONE
+        val vis = if (visible) View.VISIBLE else View.GONE
+        pathsHeaderRow.visibility = vis
+        pathsColumnsHeader.visibility = vis
+        pathsContainer.visibility = vis
         pathsContainer.removeAllViews()
         if (!visible) return
+
+        val activeCount = st.paths.count { it.active && !it.dead }
+        val deadCount = st.paths.count { it.dead }
+        val standbyCount = st.paths.size - activeCount - deadCount
+        val summaryParts = mutableListOf<String>()
+        if (activeCount > 0) summaryParts.add(getString(R.string.fmt_paths_active, activeCount))
+        if (standbyCount > 0) summaryParts.add(getString(R.string.fmt_paths_standby, standbyCount))
+        if (deadCount > 0) summaryParts.add(getString(R.string.fmt_paths_dead, deadCount))
+        pathsSummaryText.text = summaryParts.joinToString(" · ")
 
         val inflater = LayoutInflater.from(this)
         for (p in st.paths) {
@@ -590,7 +615,7 @@ class MainActivity : AppCompatActivity() {
                 else -> R.color.status_disconnected
             }
             dot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, dotColorRes))
-            idText.text = "#${p.id}"
+            idText.text = getString(R.string.fmt_path_name, p.id + 1)
             lossView.text = p.lossPct?.let { TunnelState.formatLossPct(it) } ?: "--"
             if (p.lossPct != null) {
                 val c = when {

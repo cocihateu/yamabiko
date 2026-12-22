@@ -59,7 +59,7 @@
     <string name="label_exit">出口节点</string>
     <string name="label_loss">丢包率</string>
     <string name="label_rtt">延迟</string>
-    <string name="label_paths">多路径状态</string>
+    <string name="label_paths">并行通道</string>
     <string name="label_ipv4_only">只走 IPv4 出口</string>
     <string name="hint_ipv4_only">屏蔽 IPv6 并忽略配置中的 IPv6 隧道地址。</string>
     <string name="label_sent">上传</string>
@@ -67,9 +67,19 @@
     <string name="label_version">版本</string>
     <string name="label_auto_scroll">自动滚动</string>
 
-    <string name="hint_fec_idle">FEC 恢复 --</string>
-    <string name="fmt_fec_ratio">FEC 恢复 %1$d / %2$d</string>
-    <string name="fmt_fec_count">FEC 恢复 %1$d</string>
+    <string name="hint_fec_idle">已补回 --</string>
+    <string name="fmt_fec_ratio">已补回 %1$d / %2$d</string>
+    <string name="fmt_fec_count">已补回 %1$d</string>
+    <string name="msg_fec_info">丢包自动补回：通过冗余校验包在本地还原丢失的数据，无需等待重传（FEC）</string>
+    <string name="msg_paths_info">并行通道：同时建立多条连接分担流量并互为备份（绿点传输中，灰点备用，红点异常）</string>
+    <string name="col_path_channel">通道</string>
+    <string name="col_path_loss">丢包</string>
+    <string name="col_path_rtt">延迟</string>
+    <string name="col_path_packets">收发包数</string>
+    <string name="fmt_path_name">通道 %1$d</string>
+    <string name="fmt_paths_active">%1$d 传输中</string>
+    <string name="fmt_paths_standby">%1$d 备用</string>
+    <string name="fmt_paths_dead">%1$d 异常</string>
     <string name="hint_min_rtt_idle">最小 --</string>
     <string name="fmt_min_rtt">最小 %1$d ms</string>
     <string name="fmt_log_lines">%1$d 行</string>
