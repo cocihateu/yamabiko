@@ -74,6 +74,7 @@ object TunnelState {
     private const val KEY_APP_PROXY_MODE = "app_proxy_mode"
     private const val KEY_APP_PROXY_PACKAGES = "app_proxy_packages"
     private const val KEY_IPV4_ONLY = "ipv4_only"
+    private const val KEY_SHOW_SYSTEM_APPS = "show_system_apps"
     private const val MAX_LOGS = 500
 
     val DEFAULT_CONFIG = """
@@ -337,6 +338,18 @@ object TunnelState {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_IPV4_ONLY, enabled)
+            .apply()
+    }
+
+    fun loadShowSystemApps(context: Context): Boolean {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SHOW_SYSTEM_APPS, false)
+    }
+
+    fun saveShowSystemApps(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SHOW_SYSTEM_APPS, enabled)
             .apply()
     }
 

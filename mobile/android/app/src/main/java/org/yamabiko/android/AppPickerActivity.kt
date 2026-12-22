@@ -141,7 +141,11 @@ class AppPickerActivity : AppCompatActivity() {
 
         searchInput.doAfterTextChanged { applyFilter() }
         chipSelectedOnly.setOnCheckedChangeListener { _, _ -> applyFilter() }
-        chipShowSystem.setOnCheckedChangeListener { _, _ -> applyFilter() }
+        chipShowSystem.isChecked = TunnelState.loadShowSystemApps(this)
+        chipShowSystem.setOnCheckedChangeListener { _, isChecked ->
+            TunnelState.saveShowSystemApps(this, isChecked)
+            applyFilter()
+        }
 
         loadApps()
     }
