@@ -39,7 +39,7 @@ class YamabikoVpnService : VpnService() {
 
         private const val CHANNEL_ID = "yamabiko_vpn"
         private const val NOTIF_ID = 1001
-        private const val POLL_INTERVAL_MS = 1500L
+        private const val POLL_INTERVAL_MS = 1000L
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -325,8 +325,8 @@ class YamabikoVpnService : VpnService() {
                 R.string.notif_connected_detail,
                 st.activeExit,
                 TunnelState.formatLossPct(st.lossPct),
-                TunnelState.formatBytes(st.bytesUp),
-                TunnelState.formatBytes(st.bytesDown)
+                TunnelState.formatSpeed(st.speedUpBps),
+                TunnelState.formatSpeed(st.speedDownBps)
             )
         } else {
             getString(R.string.status_connected)

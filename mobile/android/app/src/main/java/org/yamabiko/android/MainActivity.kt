@@ -279,6 +279,10 @@ class MainActivity : AppCompatActivity() {
             bottomNav.selectedItemId = R.id.nav_settings
         }
 
+        pqBadge.setOnClickListener {
+            toast(getString(R.string.msg_pq_info))
+        }
+
         switchExitButton.setOnClickListener {
             val st = TunnelState.state.value
             if (st.exits.size > 1) {
@@ -508,20 +512,20 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.hint_min_rtt_idle)
             }
 
-            trafficUpText.text = TunnelState.formatBytes(st.bytesUp)
-            speedUpText.text = "↑ ${TunnelState.formatSpeed(st.speedUpBps)}"
-            trafficDownText.text = TunnelState.formatBytes(st.bytesDown)
-            speedDownText.text = "↓ ${TunnelState.formatSpeed(st.speedDownBps)}"
+            speedUpText.text = TunnelState.formatSpeed(st.speedUpBps)
+            trafficUpText.text = getString(R.string.fmt_total_bytes, TunnelState.formatBytes(st.bytesUp))
+            speedDownText.text = TunnelState.formatSpeed(st.speedDownBps)
+            trafficDownText.text = getString(R.string.fmt_total_bytes, TunnelState.formatBytes(st.bytesDown))
         } else {
             lossText.text = "--"
             lossText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
             fecText.text = getString(R.string.hint_fec_idle)
             rttText.text = "--"
             minRttText.text = getString(R.string.hint_min_rtt_idle)
-            trafficUpText.text = "0 B"
-            speedUpText.text = "↑ 0 B/s"
-            trafficDownText.text = "0 B"
-            speedDownText.text = "↓ 0 B/s"
+            speedUpText.text = "0 B/s"
+            trafficUpText.text = getString(R.string.fmt_total_bytes, "0 B")
+            speedDownText.text = "0 B/s"
+            trafficDownText.text = getString(R.string.fmt_total_bytes, "0 B")
         }
 
         // Exit / Lanes / Paths card

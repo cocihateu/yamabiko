@@ -78,9 +78,11 @@
                         android:layout_marginEnd="8dp"
                         android:background="@drawable/bg_pill"
                         android:backgroundTint="@color/brand_primary_container"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:paddingHorizontal="8dp"
                         android:paddingVertical="3dp"
-                        android:text="PQ"
+                        android:text="@string/badge_pq"
                         android:textColor="@color/brand_primary"
                         android:textSize="11sp"
                         android:textStyle="bold"
@@ -331,23 +333,23 @@
                         android:textSize="12sp" />
 
                     <TextView
-                        android:id="@+id/trafficUpText"
+                        android:id="@+id/speedUpText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:fontFamily="monospace"
-                        android:text="0 B"
+                        android:text="0 B/s"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/speedUpText"
+                        android:id="@+id/trafficUpText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:fontFamily="monospace"
-                        android:text="↑ 0 B/s"
+                        android:text="0 B"
                         android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
@@ -379,23 +381,23 @@
                         android:textSize="12sp" />
 
                     <TextView
-                        android:id="@+id/trafficDownText"
+                        android:id="@+id/speedDownText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:fontFamily="monospace"
-                        android:text="0 B"
+                        android:text="0 B/s"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/speedDownText"
+                        android:id="@+id/trafficDownText"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:fontFamily="monospace"
-                        android:text="↓ 0 B/s"
+                        android:text="0 B"
                         android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>

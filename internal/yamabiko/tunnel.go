@@ -79,6 +79,10 @@ type TunnelOptions struct {
 	// IPv4Only strips any IPv6 address from tun-addr and forces
 	// [route] ipv6 = "block" without modifying the caller's saved config.
 	IPv4Only bool
+	// ClientSplit forces route.split = "client" regardless of the config
+	// text, for platforms (Android VpnService) that never install the
+	// domestic CIDR exclusion list in the OS routing table.
+	ClientSplit bool
 }
 
 // Tunnel is a running tunnel, as RunTunnel's ready is given it.
@@ -177,6 +181,9 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	split, err := parseRouteSplit(doc.Str("route.split", ""))
 	if err != nil {
 		return err
+	}
+	if opt.ClientSplit {
+		split = splitClient
 	}
 	// The system keeps this program's own sockets outside its adapter: none is
 	// bound to an interface, and none needs a route.

@@ -142,7 +142,7 @@ func StartTunnelDeferredWithOptions(config, stateDir string, ipv4Only bool) (str
 	ready := make(chan up, 1)
 	failed := make(chan error, 1)
 	go func() {
-		err := yamabiko.RunTunnel(ctx, []byte(config), dev, yamabiko.TunnelOptions{StateDir: stateDir, IPv4Only: ipv4Only},
+		err := yamabiko.RunTunnel(ctx, []byte(config), dev, yamabiko.TunnelOptions{StateDir: stateDir, IPv4Only: ipv4Only, ClientSplit: true},
 			func(s yamabiko.TunnelSettings, t *yamabiko.Tunnel) { ready <- up{s, t} })
 		_ = dev.Close()
 		tunnel.Lock()

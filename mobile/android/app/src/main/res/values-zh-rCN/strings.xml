@@ -40,6 +40,9 @@
     <string name="mode_chip_all">全部应用</string>
     <string name="mode_chip_bypass">绕过 · %1$d</string>
     <string name="mode_chip_allow">白名单 · %1$d</string>
+    <string name="badge_pq">抗量子</string>
+    <string name="msg_pq_info">已启用抗量子加密（ML-KEM-768）</string>
+    <string name="fmt_total_bytes">累计 %1$s</string>
     <string name="chip_ipv4_only">仅 IPv4</string>
 
     <string name="summary_app_all">代理全部应用（自动排除自身）</string>

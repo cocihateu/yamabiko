@@ -40,6 +40,9 @@
     <string name="mode_chip_all">All apps</string>
     <string name="mode_chip_bypass">Bypass · %1$d</string>
     <string name="mode_chip_allow">Allow · %1$d</string>
+    <string name="badge_pq">PQC</string>
+    <string name="msg_pq_info">Post-quantum encryption active (ML-KEM-768)</string>
+    <string name="fmt_total_bytes">Total %1$s</string>
     <string name="chip_ipv4_only">IPv4 only</string>
 
     <string name="summary_app_all">All apps (except yamabiko)</string>
