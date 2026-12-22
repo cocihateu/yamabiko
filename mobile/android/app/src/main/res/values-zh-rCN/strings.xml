@@ -2,6 +2,11 @@
 <resources>
     <string name="app_name">yamabiko</string>
 
+    <string name="tab_home">概览</string>
+    <string name="tab_config">配置</string>
+    <string name="tab_logs">日志</string>
+    <string name="tab_settings">设置</string>
+
     <string name="status_disconnected">已断开</string>
     <string name="status_connecting">正在连接…</string>
     <string name="status_connected">已连接</string>
@@ -13,46 +18,73 @@
     <string name="btn_paste">粘贴</string>
     <string name="btn_template">模板</string>
     <string name="btn_save">保存</string>
-    <string name="btn_copy_log">复制日志</string>
+    <string name="btn_copy_log">复制</string>
     <string name="btn_clear_log">清空</string>
+    <string name="btn_clear_selection">清空全部</string>
 
-    <string name="section_runtime">隧道状态</string>
+    <string name="action_import">导入</string>
+    <string name="action_export">导出</string>
+    <string name="opt_import_file">从文件导入</string>
+    <string name="opt_import_clipboard">从剪贴板导入</string>
+    <string name="opt_export_file">导出 JSON 文件</string>
+    <string name="opt_export_copy_json">复制 JSON</string>
+    <string name="opt_export_copy_plain">复制包名列表</string>
+
     <string name="section_app_proxy">分应用代理</string>
-    <string name="section_config">配置 (TOML)</string>
-    <string name="section_log">日志</string>
+    <string name="settings_group_routing">路由</string>
+    <string name="settings_group_about">关于</string>
 
-    <string name="mode_app_all">代理全部应用</string>
-    <string name="mode_app_bypass">绕过所选应用（黑名单）</string>
-    <string name="mode_app_allow">仅代理所选应用（白名单）</string>
-    <string name="btn_select_apps">选择应用</string>
-    <string name="hint_app_proxy_reconnect">修改将在下次连接时生效。</string>
-    <string name="summary_app_all">全部应用（自动排除自身）</string>
-    <string name="summary_app_count">已选择 %1$d 个应用</string>
+    <string name="mode_short_all">全部</string>
+    <string name="mode_short_bypass">绕过</string>
+    <string name="mode_short_allow">仅代理</string>
+    <string name="mode_chip_all">全部应用</string>
+    <string name="mode_chip_bypass">绕过 · %1$d</string>
+    <string name="mode_chip_allow">白名单 · %1$d</string>
+    <string name="chip_ipv4_only">仅 IPv4</string>
 
-    <string name="title_app_picker">选择应用</string>
-    <string name="btn_back">返回</string>
-    <string name="btn_done">完成</string>
-    <string name="btn_clear_selection">清空</string>
+    <string name="summary_app_all">代理全部应用（自动排除自身）</string>
+    <string name="summary_mode_bypass">已绕过 %1$d 个应用</string>
+    <string name="summary_mode_allow">仅代理 %1$d 个应用</string>
+    <string name="hint_all_mode_desc">切换到上方「绕过」或「仅代理」即可选择应用或导入列表。</string>
+
+    <string name="title_app_picker">分应用代理</string>
     <string name="hint_search_apps">搜索应用名称或包名</string>
-    <string name="label_show_system">显示系统应用</string>
-    <string name="picker_selected_count">已选: %1$d</string>
+    <string name="label_show_system">系统应用</string>
+    <string name="badge_system_app">系统</string>
+    <string name="picker_selected_count">已选 (%1$d)</string>
 
     <string name="label_exit">出口节点</string>
     <string name="label_loss">丢包率</string>
     <string name="label_rtt">延迟</string>
-    <string name="label_fec_recovered">FEC 恢复</string>
     <string name="label_paths">多路径状态</string>
     <string name="label_ipv4_only">只走 IPv4 出口</string>
-    <string name="hint_ipv4_only">屏蔽 IPv6 并自动忽略配置中的 IPv6 隧道地址，下次连接生效。</string>
+    <string name="hint_ipv4_only">屏蔽 IPv6 并忽略配置中的 IPv6 隧道地址。</string>
     <string name="label_sent">上传</string>
     <string name="label_received">下载</string>
+    <string name="label_version">版本</string>
+    <string name="label_auto_scroll">自动滚动</string>
+
+    <string name="hint_fec_idle">FEC 恢复 --</string>
+    <string name="fmt_fec_ratio">FEC 恢复 %1$d / %2$d</string>
+    <string name="fmt_fec_count">FEC 恢复 %1$d</string>
+    <string name="hint_min_rtt_idle">最小 --</string>
+    <string name="fmt_min_rtt">最小 %1$d ms</string>
+    <string name="fmt_log_lines">%1$d 行</string>
+
     <string name="hint_config">粘贴 yamabiko TOML 配置（需包含 tun-addr，不要设置 socks-listen）</string>
+    <string name="hint_config_save">修改将在下次连接时生效。</string>
 
     <string name="msg_config_saved">配置已保存</string>
     <string name="msg_template_loaded">已载入默认模板</string>
     <string name="msg_clipboard_empty">剪贴板为空</string>
     <string name="msg_log_copied">日志已复制</string>
+    <string name="msg_copied">已复制到剪贴板</string>
     <string name="msg_no_logs">暂无日志。</string>
+    <string name="msg_import_ok">导入成功</string>
+    <string name="msg_export_ok">导出成功</string>
+    <string name="msg_apps_imported">已导入 %1$d 个应用</string>
+    <string name="msg_import_failed">导入失败：%1$s</string>
+    <string name="msg_export_failed">导出失败：%1$s</string>
 
     <string name="error_empty_config">配置不能为空。</string>
     <string name="error_allow_empty">白名单模式下请至少选择一个应用。</string>

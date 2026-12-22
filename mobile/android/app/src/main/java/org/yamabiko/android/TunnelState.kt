@@ -3,10 +3,12 @@
 package org.yamabiko.android
 
 import android.content.Context
+import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
@@ -40,9 +42,15 @@ data class PathInfo(
     val received: Long
 )
 
+data class AppProxyImportResult(
+    val count: Int,
+    val mode: AppProxyMode?
+)
+
 data class TunnelUiState(
     val status: VpnStatus = VpnStatus.DISCONNECTED,
     val error: String? = null,
+    val connectedAtMs: Long = 0L,
     val activeExit: String = "",
     val exits: List<String> = emptyList(),
     val lanes: List<LaneInfo> = emptyList(),
@@ -55,6 +63,8 @@ data class TunnelUiState(
     val paths: List<PathInfo> = emptyList(),
     val bytesUp: Long = 0L,
     val bytesDown: Long = 0L,
+    val speedUpBps: Long = 0L,
+    val speedDownBps: Long = 0L,
     val logs: List<String> = emptyList()
 )
 
@@ -87,12 +97,28 @@ object TunnelState {
     private val _state = MutableStateFlow(TunnelUiState())
     val state: StateFlow<TunnelUiState> = _state.asStateFlow()
 
+    @Volatile
+    private var lastPollAtMs: Long = 0L
+    @Volatile
+    private var lastBytesUp: Long = 0L
+    @Volatile
+    private var lastBytesDown: Long = 0L
+
+    private val pkgNameRegex = Regex("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")
+
     fun setStatus(status: VpnStatus, error: String? = null) {
+        val now = SystemClock.elapsedRealtime()
+        if (status == VpnStatus.DISCONNECTED || status == VpnStatus.CONNECTING) {
+            lastPollAtMs = 0L
+            lastBytesUp = 0L
+            lastBytesDown = 0L
+        }
         _state.update { current ->
-            if (status == VpnStatus.DISCONNECTED || status == VpnStatus.CONNECTING) {
-                current.copy(
+            when (status) {
+                VpnStatus.DISCONNECTED, VpnStatus.CONNECTING -> current.copy(
                     status = status,
                     error = error,
+                    connectedAtMs = 0L,
                     activeExit = "",
                     exits = emptyList(),
                     lanes = emptyList(),
@@ -104,10 +130,16 @@ object TunnelState {
                     secured = false,
                     paths = emptyList(),
                     bytesUp = 0L,
-                    bytesDown = 0L
+                    bytesDown = 0L,
+                    speedUpBps = 0L,
+                    speedDownBps = 0L
                 )
-            } else {
-                current.copy(status = status, error = error)
+                VpnStatus.CONNECTED -> current.copy(
+                    status = status,
+                    error = error,
+                    connectedAtMs = if (current.connectedAtMs > 0L) current.connectedAtMs else now
+                )
+                VpnStatus.STOPPING -> current.copy(status = status, error = error)
             }
         }
     }
@@ -181,6 +213,28 @@ object TunnelState {
                     }
                 }
             }
+            val now = SystemClock.elapsedRealtime()
+            val prevAt = lastPollAtMs
+            val dtMs = now - prevAt
+            val speedUp: Long
+            val speedDown: Long
+            if (prevAt > 0L && dtMs >= 300L) {
+                speedUp = ((up - lastBytesUp).coerceAtLeast(0L) * 1000L) / dtMs
+                speedDown = ((down - lastBytesDown).coerceAtLeast(0L) * 1000L) / dtMs
+                lastPollAtMs = now
+                lastBytesUp = up
+                lastBytesDown = down
+            } else if (prevAt == 0L) {
+                speedUp = 0L
+                speedDown = 0L
+                lastPollAtMs = now
+                lastBytesUp = up
+                lastBytesDown = down
+            } else {
+                speedUp = _state.value.speedUpBps
+                speedDown = _state.value.speedDownBps
+            }
+
             _state.update {
                 it.copy(
                     activeExit = active,
@@ -194,7 +248,9 @@ object TunnelState {
                     secured = secured,
                     paths = paths,
                     bytesUp = up,
-                    bytesDown = down
+                    bytesDown = down,
+                    speedUpBps = speedUp,
+                    speedDownBps = speedDown
                 )
             }
         }
@@ -282,6 +338,101 @@ object TunnelState {
             .edit()
             .putBoolean(KEY_IPV4_ONLY, enabled)
             .apply()
+    }
+
+    fun exportAppProxyJson(context: Context): String {
+        val obj = JSONObject()
+        obj.put("version", 1)
+        obj.put("mode", loadAppProxyMode(context).name)
+        val arr = JSONArray()
+        for (pkg in loadAppProxyPackages(context).sorted()) {
+            arr.put(pkg)
+        }
+        obj.put("packages", arr)
+        return obj.toString(2) + "\n"
+    }
+
+    fun exportAppProxyPlain(context: Context): String {
+        return loadAppProxyPackages(context).sorted().joinToString("\n")
+    }
+
+    fun importAppProxyText(context: Context, raw: String): AppProxyImportResult {
+        val text = raw.trim()
+        require(text.isNotEmpty()) { "empty" }
+
+        var parsedMode: AppProxyMode? = null
+        val pkgs = LinkedHashSet<String>()
+
+        when {
+            text.startsWith("{") -> {
+                val obj = JSONObject(text)
+                if (obj.has("mode") && !obj.isNull("mode")) {
+                    val m = obj.optString("mode", "").trim().uppercase(Locale.US)
+                    parsedMode = runCatching { AppProxyMode.valueOf(m) }.getOrNull()
+                }
+                val arr = obj.optJSONArray("packages")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val pkg = arr.optString(i, "").trim()
+                        if (pkg.isNotEmpty() && pkg != context.packageName && pkgNameRegex.matches(pkg)) {
+                            pkgs.add(pkg)
+                        }
+                    }
+                }
+            }
+            text.startsWith("[") -> {
+                val arr = JSONArray(text)
+                for (i in 0 until arr.length()) {
+                    val pkg = arr.optString(i, "").trim()
+                    if (pkg.isNotEmpty() && pkg != context.packageName && pkgNameRegex.matches(pkg)) {
+                        pkgs.add(pkg)
+                    }
+                }
+            }
+            else -> {
+                for (line in text.lineSequence()) {
+                    val cleaned = line.substringBefore('#').trim()
+                    if (cleaned.isEmpty()) continue
+                    for (tok in cleaned.split(',', ';', ' ', '\t')) {
+                        val pkg = tok.trim()
+                        if (pkg.isNotEmpty() && pkg != context.packageName && pkgNameRegex.matches(pkg)) {
+                            pkgs.add(pkg)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pkgs.isEmpty() && parsedMode != AppProxyMode.ALL) {
+            throw IllegalArgumentException("no valid packages")
+        }
+        saveAppProxyPackages(context, pkgs)
+        if (parsedMode != null) {
+            saveAppProxyMode(context, parsedMode)
+        }
+        return AppProxyImportResult(count = pkgs.size, mode = parsedMode)
+    }
+
+    fun extractFirstExitName(toml: String): String {
+        val activeMatch = Regex("""(?m)^\s*active\s*=\s*["']([^"']+)["']""").find(toml)
+        if (activeMatch != null) return activeMatch.groupValues[1].trim()
+        val exitMatch = Regex("""(?m)^\s*exits\s*=\s*\[\s*["']([^="'\]]+)=""").find(toml)
+        if (exitMatch != null) return exitMatch.groupValues[1].trim()
+        val nodeMatch = Regex("""(?m)#([A-Za-z0-9._-]+)["']""").find(toml)
+        if (nodeMatch != null) return nodeMatch.groupValues[1].trim()
+        return ""
+    }
+
+    fun formatSpeed(bytesPerSec: Long): String {
+        return "${formatBytes(bytesPerSec.coerceAtLeast(0L))}/s"
+    }
+
+    fun formatDuration(seconds: Long): String {
+        val s = seconds.coerceAtLeast(0L)
+        val h = s / 3600L
+        val m = (s % 3600L) / 60L
+        val sec = s % 60L
+        return String.format(Locale.US, "%02d:%02d:%02d", h, m, sec)
     }
 
     fun formatLossPct(pct: Double): String {

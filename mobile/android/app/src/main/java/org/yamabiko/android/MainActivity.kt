@@ -8,14 +8,21 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.view.LayoutInflater
 import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,47 +32,77 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.yamabiko.core.mobile.Mobile
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var mainToolbar: MaterialToolbar
+    private lateinit var bottomNav: BottomNavigationView
+
+    private lateinit var pageHome: View
+    private lateinit var pageConfig: View
+    private lateinit var pageLogs: View
+    private lateinit var pageSettings: View
+
+    // Home dashboard views
+    private lateinit var statusPill: View
+    private lateinit var statusDot: View
     private lateinit var statusText: TextView
+    private lateinit var pqBadge: TextView
+    private lateinit var uptimeText: TextView
+    private lateinit var heroExitText: TextView
+    private lateinit var heroModeChip: TextView
+    private lateinit var heroIpv4Chip: TextView
+    private lateinit var errorCard: MaterialCardView
     private lateinit var errorText: TextView
     private lateinit var toggleButton: MaterialButton
 
-    private lateinit var runtimeCard: MaterialCardView
-    private lateinit var activeExitText: TextView
-    private lateinit var switchExitButton: MaterialButton
     private lateinit var lossText: TextView
-    private lateinit var rttText: TextView
     private lateinit var fecText: TextView
+    private lateinit var rttText: TextView
+    private lateinit var minRttText: TextView
     private lateinit var trafficUpText: TextView
+    private lateinit var speedUpText: TextView
     private lateinit var trafficDownText: TextView
-    private lateinit var pathsLabel: TextView
-    private lateinit var pathsText: TextView
+    private lateinit var speedDownText: TextView
+
+    private lateinit var pathsAndExitsCard: MaterialCardView
+    private lateinit var exitSwitchRow: View
+    private lateinit var switchExitButton: MaterialButton
     private lateinit var lanesContainer: LinearLayout
+    private lateinit var pathsLabel: TextView
+    private lateinit var pathsContainer: LinearLayout
 
-    private lateinit var ipv4OnlySwitch: MaterialSwitch
-    private lateinit var appProxyModeGroup: RadioGroup
-    private lateinit var modeAllRadio: RadioButton
-    private lateinit var modeBypassRadio: RadioButton
-    private lateinit var modeAllowRadio: RadioButton
-    private lateinit var appProxySummaryText: TextView
-    private lateinit var selectAppsButton: MaterialButton
-
+    // Config tab views
     private lateinit var configInput: EditText
-    private lateinit var pasteButton: MaterialButton
-    private lateinit var templateButton: MaterialButton
     private lateinit var saveButton: MaterialButton
+    private lateinit var pasteButton: MaterialButton
+    private lateinit var importConfigButton: MaterialButton
+    private lateinit var exportConfigButton: MaterialButton
+    private lateinit var templateButton: MaterialButton
 
-    private lateinit var logText: TextView
+    // Logs tab views
+    private lateinit var logCountText: TextView
+    private lateinit var autoScrollSwitch: CheckBox
     private lateinit var copyLogButton: MaterialButton
     private lateinit var clearLogButton: MaterialButton
+    private lateinit var logScrollView: ScrollView
+    private lateinit var logText: TextView
+
+    // Settings tab views
+    private lateinit var rowPerAppProxy: View
+    private lateinit var settingsPerAppSummary: TextView
+    private lateinit var ipv4OnlySwitch: MaterialSwitch
     private lateinit var versionText: TextView
+
+    private var lastRenderedLogs: List<String>? = null
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -80,88 +117,166 @@ class MainActivity : AppCompatActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) {
-        // Connect regardless of notification permission result.
         prepareAndStartVpn()
+    }
+
+    private val importConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("cannot read file")
+        }.onSuccess { text ->
+            configInput.setText(text)
+            TunnelState.saveConfig(this, text)
+            syncSummaries()
+            toast(getString(R.string.msg_import_ok))
+        }.onFailure { err ->
+            toast(getString(R.string.msg_import_failed, err.message ?: "error"))
+        }
+    }
+
+    private val exportConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        val text = configInput.text.toString()
+        runCatching {
+            contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(text)
+            } ?: error("cannot write file")
+        }.onSuccess {
+            toast(getString(R.string.msg_export_ok))
+        }.onFailure { err ->
+            toast(getString(R.string.msg_export_failed, err.message ?: "error"))
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        statusText = findViewById(R.id.statusText)
-        errorText = findViewById(R.id.errorText)
-        toggleButton = findViewById(R.id.toggleButton)
-
-        runtimeCard = findViewById(R.id.runtimeCard)
-        activeExitText = findViewById(R.id.activeExitText)
-        switchExitButton = findViewById(R.id.switchExitButton)
-        lossText = findViewById(R.id.lossText)
-        rttText = findViewById(R.id.rttText)
-        fecText = findViewById(R.id.fecText)
-        trafficUpText = findViewById(R.id.trafficUpText)
-        trafficDownText = findViewById(R.id.trafficDownText)
-        pathsLabel = findViewById(R.id.pathsLabel)
-        pathsText = findViewById(R.id.pathsText)
-        lanesContainer = findViewById(R.id.lanesContainer)
-
-        ipv4OnlySwitch = findViewById(R.id.ipv4OnlySwitch)
-        appProxyModeGroup = findViewById(R.id.appProxyModeGroup)
-        modeAllRadio = findViewById(R.id.modeAllRadio)
-        modeBypassRadio = findViewById(R.id.modeBypassRadio)
-        modeAllowRadio = findViewById(R.id.modeAllowRadio)
-        appProxySummaryText = findViewById(R.id.appProxySummaryText)
-        selectAppsButton = findViewById(R.id.selectAppsButton)
-
-        configInput = findViewById(R.id.configInput)
-        pasteButton = findViewById(R.id.pasteButton)
-        templateButton = findViewById(R.id.templateButton)
-        saveButton = findViewById(R.id.saveButton)
-
-        logText = findViewById(R.id.logText)
-        copyLogButton = findViewById(R.id.copyLogButton)
-        clearLogButton = findViewById(R.id.clearLogButton)
-        versionText = findViewById(R.id.versionText)
-
+        bindViews()
         configInput.setText(TunnelState.loadConfig(this))
-        versionText.text = runCatching { Mobile.version() }.getOrDefault("yamabiko")
 
-        syncAppProxyUi()
+        val appVer = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
+        }.getOrDefault("1.0")
+        val coreVer = runCatching { Mobile.version() }.getOrDefault("yamabiko")
+        versionText.text = "v$appVer\n$coreVer"
+
+        setupNavigation()
         setupListeners()
+        syncSummaries()
         observeState()
+        startUptimeTicker()
     }
 
     override fun onResume() {
         super.onResume()
-        syncAppProxyUi()
+        syncSummaries()
+        render(TunnelState.state.value)
     }
 
-    private fun syncAppProxyUi() {
-        ipv4OnlySwitch.isChecked = TunnelState.loadIpv4Only(this)
-        val mode = TunnelState.loadAppProxyMode(this)
-        val checkedId = when (mode) {
-            AppProxyMode.ALL -> R.id.modeAllRadio
-            AppProxyMode.BYPASS -> R.id.modeBypassRadio
-            AppProxyMode.ALLOW -> R.id.modeAllowRadio
+    private fun bindViews() {
+        mainToolbar = findViewById(R.id.mainToolbar)
+        bottomNav = findViewById(R.id.bottomNav)
+
+        pageHome = findViewById(R.id.pageHome)
+        pageConfig = findViewById(R.id.pageConfig)
+        pageLogs = findViewById(R.id.pageLogs)
+        pageSettings = findViewById(R.id.pageSettings)
+
+        statusPill = findViewById(R.id.statusPill)
+        statusDot = findViewById(R.id.statusDot)
+        statusText = findViewById(R.id.statusText)
+        pqBadge = findViewById(R.id.pqBadge)
+        uptimeText = findViewById(R.id.uptimeText)
+        heroExitText = findViewById(R.id.heroExitText)
+        heroModeChip = findViewById(R.id.heroModeChip)
+        heroIpv4Chip = findViewById(R.id.heroIpv4Chip)
+        errorCard = findViewById(R.id.errorCard)
+        errorText = findViewById(R.id.errorText)
+        toggleButton = findViewById(R.id.toggleButton)
+
+        lossText = findViewById(R.id.lossText)
+        fecText = findViewById(R.id.fecText)
+        rttText = findViewById(R.id.rttText)
+        minRttText = findViewById(R.id.minRttText)
+        trafficUpText = findViewById(R.id.trafficUpText)
+        speedUpText = findViewById(R.id.speedUpText)
+        trafficDownText = findViewById(R.id.trafficDownText)
+        speedDownText = findViewById(R.id.speedDownText)
+
+        pathsAndExitsCard = findViewById(R.id.pathsAndExitsCard)
+        exitSwitchRow = findViewById(R.id.exitSwitchRow)
+        switchExitButton = findViewById(R.id.switchExitButton)
+        lanesContainer = findViewById(R.id.lanesContainer)
+        pathsLabel = findViewById(R.id.pathsLabel)
+        pathsContainer = findViewById(R.id.pathsContainer)
+
+        configInput = findViewById(R.id.configInput)
+        saveButton = findViewById(R.id.saveButton)
+        pasteButton = findViewById(R.id.pasteButton)
+        importConfigButton = findViewById(R.id.importConfigButton)
+        exportConfigButton = findViewById(R.id.exportConfigButton)
+        templateButton = findViewById(R.id.templateButton)
+
+        logCountText = findViewById(R.id.logCountText)
+        autoScrollSwitch = findViewById(R.id.autoScrollSwitch)
+        copyLogButton = findViewById(R.id.copyLogButton)
+        clearLogButton = findViewById(R.id.clearLogButton)
+        logScrollView = findViewById(R.id.logScrollView)
+        logText = findViewById(R.id.logText)
+
+        rowPerAppProxy = findViewById(R.id.rowPerAppProxy)
+        settingsPerAppSummary = findViewById(R.id.settingsPerAppSummary)
+        ipv4OnlySwitch = findViewById(R.id.ipv4OnlySwitch)
+        versionText = findViewById(R.id.versionText)
+    }
+
+    private fun setupNavigation() {
+        bottomNav.setOnItemSelectedListener { item ->
+            showTab(item.itemId)
+            true
         }
-        if (appProxyModeGroup.checkedRadioButtonId != checkedId) {
-            appProxyModeGroup.check(checkedId)
+        showTab(R.id.nav_home)
+    }
+
+    private fun showTab(itemId: Int) {
+        pageHome.visibility = if (itemId == R.id.nav_home) View.VISIBLE else View.GONE
+        pageConfig.visibility = if (itemId == R.id.nav_config) View.VISIBLE else View.GONE
+        pageLogs.visibility = if (itemId == R.id.nav_logs) View.VISIBLE else View.GONE
+        pageSettings.visibility = if (itemId == R.id.nav_settings) View.VISIBLE else View.GONE
+
+        mainToolbar.title = when (itemId) {
+            R.id.nav_config -> getString(R.string.tab_config)
+            R.id.nav_logs -> getString(R.string.tab_logs)
+            R.id.nav_settings -> getString(R.string.tab_settings)
+            else -> getString(R.string.app_name)
         }
-        val count = TunnelState.loadAppProxyPackages(this).size
-        appProxySummaryText.text = if (mode == AppProxyMode.ALL) {
-            getString(R.string.summary_app_all)
-        } else {
-            getString(R.string.summary_app_count, count)
+        if (itemId == R.id.nav_logs && autoScrollSwitch.isChecked) {
+            logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
         }
-        selectAppsButton.isEnabled = mode != AppProxyMode.ALL
     }
 
     private fun setupListeners() {
         toggleButton.setOnClickListener {
             when (TunnelState.state.value.status) {
                 VpnStatus.DISCONNECTED -> requestStartVpn()
-                VpnStatus.CONNECTED, VpnStatus.CONNECTING -> sendServiceAction(YamabikoVpnService.ACTION_STOP)
+                VpnStatus.CONNECTED, VpnStatus.CONNECTING ->
+                    sendServiceAction(YamabikoVpnService.ACTION_STOP)
                 VpnStatus.STOPPING -> Unit
             }
+        }
+
+        heroModeChip.setOnClickListener {
+            startActivity(Intent(this, AppPickerActivity::class.java))
+        }
+
+        heroIpv4Chip.setOnClickListener {
+            bottomNav.selectedItemId = R.id.nav_settings
         }
 
         switchExitButton.setOnClickListener {
@@ -173,22 +288,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        ipv4OnlySwitch.setOnCheckedChangeListener { _, isChecked ->
-            TunnelState.saveIpv4Only(this, isChecked)
-        }
-
-        appProxyModeGroup.setOnCheckedChangeListener { _, checkedId ->
-            val mode = when (checkedId) {
-                R.id.modeBypassRadio -> AppProxyMode.BYPASS
-                R.id.modeAllowRadio -> AppProxyMode.ALLOW
-                else -> AppProxyMode.ALL
-            }
-            TunnelState.saveAppProxyMode(this, mode)
-            syncAppProxyUi()
-        }
-
-        selectAppsButton.setOnClickListener {
-            startActivity(Intent(this, AppPickerActivity::class.java))
+        // Config tab
+        saveButton.setOnClickListener {
+            TunnelState.saveConfig(this, configInput.text.toString())
+            syncSummaries()
+            render(TunnelState.state.value)
+            toast(getString(R.string.msg_config_saved))
         }
 
         pasteButton.setOnClickListener {
@@ -202,23 +307,31 @@ class MainActivity : AppCompatActivity() {
             if (!text.isNullOrBlank()) {
                 configInput.setText(text)
                 TunnelState.saveConfig(this, text)
+                syncSummaries()
+                render(TunnelState.state.value)
                 toast(getString(R.string.msg_config_saved))
             } else {
                 toast(getString(R.string.msg_clipboard_empty))
             }
         }
 
+        importConfigButton.setOnClickListener {
+            importConfigLauncher.launch(arrayOf("text/plain", "*/*"))
+        }
+
+        exportConfigButton.setOnClickListener {
+            exportConfigLauncher.launch("yamabiko.toml")
+        }
+
         templateButton.setOnClickListener {
             configInput.setText(TunnelState.DEFAULT_CONFIG)
             TunnelState.saveConfig(this, TunnelState.DEFAULT_CONFIG)
+            syncSummaries()
+            render(TunnelState.state.value)
             toast(getString(R.string.msg_template_loaded))
         }
 
-        saveButton.setOnClickListener {
-            TunnelState.saveConfig(this, configInput.text.toString())
-            toast(getString(R.string.msg_config_saved))
-        }
-
+        // Logs tab
         copyLogButton.setOnClickListener {
             val text = TunnelState.state.value.logs.joinToString("\n")
             if (text.isNotEmpty()) {
@@ -229,8 +342,43 @@ class MainActivity : AppCompatActivity() {
         }
 
         clearLogButton.setOnClickListener {
+            lastRenderedLogs = null
             TunnelState.clearLogs()
         }
+
+        // Settings tab
+        rowPerAppProxy.setOnClickListener {
+            startActivity(Intent(this, AppPickerActivity::class.java))
+        }
+
+        ipv4OnlySwitch.setOnCheckedChangeListener { _, isChecked ->
+            TunnelState.saveIpv4Only(this, isChecked)
+            syncSummaries()
+        }
+    }
+
+    private fun syncSummaries() {
+        val mode = TunnelState.loadAppProxyMode(this)
+        val count = TunnelState.loadAppProxyPackages(this).size
+        val ipv4Only = TunnelState.loadIpv4Only(this)
+
+        if (ipv4OnlySwitch.isChecked != ipv4Only) {
+            ipv4OnlySwitch.isChecked = ipv4Only
+        }
+
+        val modeSummary = when (mode) {
+            AppProxyMode.ALL -> getString(R.string.summary_app_all)
+            AppProxyMode.BYPASS -> getString(R.string.summary_mode_bypass, count)
+            AppProxyMode.ALLOW -> getString(R.string.summary_mode_allow, count)
+        }
+        settingsPerAppSummary.text = modeSummary
+
+        heroModeChip.text = when (mode) {
+            AppProxyMode.ALL -> getString(R.string.mode_chip_all)
+            AppProxyMode.BYPASS -> getString(R.string.mode_chip_bypass, count)
+            AppProxyMode.ALLOW -> getString(R.string.mode_chip_allow, count)
+        }
+        heroIpv4Chip.visibility = if (ipv4Only) View.VISIBLE else View.GONE
     }
 
     private fun observeState() {
@@ -241,90 +389,158 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startUptimeTicker() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val st = TunnelState.state.value
+                    if (st.status == VpnStatus.CONNECTED && st.connectedAtMs > 0L) {
+                        val elapsedSec = (SystemClock.elapsedRealtime() - st.connectedAtMs) / 1000L
+                        uptimeText.text = TunnelState.formatDuration(elapsedSec)
+                    }
+                    delay(1000L)
+                }
+            }
+        }
+    }
+
     private fun render(st: TunnelUiState) {
-        statusText.text = when (st.status) {
-            VpnStatus.DISCONNECTED -> getString(R.string.status_disconnected)
-            VpnStatus.CONNECTING -> getString(R.string.status_connecting)
-            VpnStatus.CONNECTED -> getString(R.string.status_connected)
-            VpnStatus.STOPPING -> getString(R.string.status_stopping)
+        // Status pill styling
+        val (statusRes, fgColorRes, bgColorRes) = when (st.status) {
+            VpnStatus.CONNECTED -> Triple(
+                R.string.status_connected,
+                R.color.status_connected,
+                R.color.status_connected_bg
+            )
+            VpnStatus.CONNECTING, VpnStatus.STOPPING -> Triple(
+                if (st.status == VpnStatus.CONNECTING) R.string.status_connecting else R.string.status_stopping,
+                R.color.status_connecting,
+                R.color.status_connecting_bg
+            )
+            VpnStatus.DISCONNECTED -> Triple(
+                R.string.status_disconnected,
+                R.color.status_disconnected,
+                R.color.status_disconnected_bg
+            )
+        }
+        val fgColor = ContextCompat.getColor(this, fgColorRes)
+        val bgColor = ContextCompat.getColor(this, bgColorRes)
+        statusText.text = getString(statusRes)
+        statusText.setTextColor(fgColor)
+        statusDot.backgroundTintList = ColorStateList.valueOf(fgColor)
+        statusPill.backgroundTintList = ColorStateList.valueOf(bgColor)
+
+        // Hero exit title & badges
+        val configuredExit = TunnelState.extractFirstExitName(TunnelState.loadConfig(this))
+        heroExitText.text = when {
+            st.activeExit.isNotEmpty() -> st.activeExit
+            configuredExit.isNotEmpty() -> configuredExit
+            else -> getString(R.string.app_name)
+        }
+        pqBadge.visibility = if (st.status == VpnStatus.CONNECTED && st.secured) View.VISIBLE else View.GONE
+        if (st.status == VpnStatus.CONNECTED && st.connectedAtMs > 0L) {
+            uptimeText.visibility = View.VISIBLE
+            val elapsedSec = (SystemClock.elapsedRealtime() - st.connectedAtMs) / 1000L
+            uptimeText.text = TunnelState.formatDuration(elapsedSec)
+        } else {
+            uptimeText.visibility = View.GONE
         }
 
+        // Error card
         if (!st.error.isNullOrBlank()) {
-            errorText.visibility = View.VISIBLE
+            errorCard.visibility = View.VISIBLE
             errorText.text = st.error
         } else {
-            errorText.visibility = View.GONE
+            errorCard.visibility = View.GONE
         }
 
+        // Power button
         when (st.status) {
             VpnStatus.DISCONNECTED -> {
                 toggleButton.isEnabled = true
                 toggleButton.text = getString(R.string.btn_connect)
+                toggleButton.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.brand_primary)
+                )
             }
             VpnStatus.CONNECTING -> {
                 toggleButton.isEnabled = true
                 toggleButton.text = getString(R.string.btn_disconnect)
+                toggleButton.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.status_connecting)
+                )
             }
             VpnStatus.CONNECTED -> {
                 toggleButton.isEnabled = true
                 toggleButton.text = getString(R.string.btn_disconnect)
+                toggleButton.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.status_error)
+                )
             }
             VpnStatus.STOPPING -> {
                 toggleButton.isEnabled = false
                 toggleButton.text = getString(R.string.status_stopping)
+                toggleButton.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.status_disconnected)
+                )
             }
         }
 
+        // 2x2 Telemetry grid
         if (st.status == VpnStatus.CONNECTED) {
-            runtimeCard.visibility = View.VISIBLE
-            activeExitText.text = st.activeExit.ifEmpty { "-" }
-            switchExitButton.visibility = if (st.exits.size > 1) View.VISIBLE else View.GONE
             lossText.text = TunnelState.formatLossPct(st.lossPct)
-            rttText.text = if (st.rttMs > 0.0) {
-                "${st.rttMs.toInt()} ms (min ${st.minRttMs.toInt()} ms)"
-            } else {
-                "-"
+            val lossColorRes = when {
+                st.lossPct < 1.0 -> R.color.loss_good
+                st.lossPct < 5.0 -> R.color.loss_warn
+                else -> R.color.loss_bad
             }
+            lossText.setTextColor(ContextCompat.getColor(this, lossColorRes))
             fecText.text = if (st.delivered > 0L) {
-                "${st.recovered} / ${st.delivered}"
+                getString(R.string.fmt_fec_ratio, st.recovered, st.delivered)
             } else {
-                "${st.recovered}"
+                getString(R.string.fmt_fec_count, st.recovered)
             }
+
+            rttText.text = if (st.rttMs > 0.0) "${st.rttMs.toInt()} ms" else "--"
+            minRttText.text = if (st.minRttMs > 0.0) {
+                getString(R.string.fmt_min_rtt, st.minRttMs.toInt())
+            } else {
+                getString(R.string.hint_min_rtt_idle)
+            }
+
             trafficUpText.text = TunnelState.formatBytes(st.bytesUp)
+            speedUpText.text = "↑ ${TunnelState.formatSpeed(st.speedUpBps)}"
             trafficDownText.text = TunnelState.formatBytes(st.bytesDown)
-            if (st.paths.isNotEmpty()) {
-                pathsLabel.visibility = View.VISIBLE
-                pathsText.visibility = View.VISIBLE
-                pathsText.text = st.paths.joinToString("\n") { p ->
-                    val mark = when {
-                        p.dead -> "×"
-                        p.active -> "●"
-                        else -> "○"
-                    }
-                    val loss = p.lossPct?.let { TunnelState.formatLossPct(it) } ?: "--"
-                    val rtt = if (p.rttMs > 0L) "${p.rttMs} ms" else "-"
-                    "$mark #${p.id}  loss $loss  rtt $rtt  ↑${p.sent} ↓${p.received}"
-                }
-            } else {
-                pathsLabel.visibility = View.GONE
-                pathsText.visibility = View.GONE
-            }
-            renderLanes(st)
+            speedDownText.text = "↓ ${TunnelState.formatSpeed(st.speedDownBps)}"
         } else {
-            runtimeCard.visibility = View.GONE
+            lossText.text = "--"
+            lossText.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            fecText.text = getString(R.string.hint_fec_idle)
+            rttText.text = "--"
+            minRttText.text = getString(R.string.hint_min_rtt_idle)
+            trafficUpText.text = "0 B"
+            speedUpText.text = "↑ 0 B/s"
+            trafficDownText.text = "0 B"
+            speedDownText.text = "↓ 0 B/s"
         }
 
-        val logBody = st.logs.takeLast(120).joinToString("\n")
-        logText.text = logBody.ifEmpty { getString(R.string.msg_no_logs) }
+        // Exit / Lanes / Paths card
+        val showSwitch = st.status == VpnStatus.CONNECTED && st.exits.size > 1
+        val showLanes = st.status == VpnStatus.CONNECTED && st.lanes.isNotEmpty()
+        val showPaths = st.status == VpnStatus.CONNECTED && st.paths.isNotEmpty()
+        pathsAndExitsCard.visibility = if (showSwitch || showLanes || showPaths) View.VISIBLE else View.GONE
+        exitSwitchRow.visibility = if (showSwitch) View.VISIBLE else View.GONE
+        renderLanes(st, showLanes)
+        renderPaths(st, showPaths)
+
+        // Logs tab
+        renderLogs(st.logs)
     }
 
-    private fun renderLanes(st: TunnelUiState) {
+    private fun renderLanes(st: TunnelUiState, visible: Boolean) {
         lanesContainer.removeAllViews()
-        if (st.lanes.isEmpty()) {
-            lanesContainer.visibility = View.GONE
-            return
-        }
-        lanesContainer.visibility = View.VISIBLE
+        lanesContainer.visibility = if (visible) View.VISIBLE else View.GONE
+        if (!visible) return
         for (lane in st.lanes) {
             val btn = MaterialButton(
                 this,
@@ -346,6 +562,80 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             lanesContainer.addView(btn)
+        }
+    }
+
+    private fun renderPaths(st: TunnelUiState, visible: Boolean) {
+        pathsLabel.visibility = if (visible) View.VISIBLE else View.GONE
+        pathsContainer.visibility = if (visible) View.VISIBLE else View.GONE
+        pathsContainer.removeAllViews()
+        if (!visible) return
+
+        val inflater = LayoutInflater.from(this)
+        for (p in st.paths) {
+            val row = inflater.inflate(R.layout.item_path_row, pathsContainer, false)
+            val dot = row.findViewById<View>(R.id.pathDot)
+            val idText = row.findViewById<TextView>(R.id.pathIdText)
+            val lossView = row.findViewById<TextView>(R.id.pathLossText)
+            val rttView = row.findViewById<TextView>(R.id.pathRttText)
+            val pktView = row.findViewById<TextView>(R.id.pathPacketsText)
+
+            val dotColorRes = when {
+                p.dead -> R.color.loss_bad
+                p.active -> R.color.loss_good
+                else -> R.color.status_disconnected
+            }
+            dot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, dotColorRes))
+            idText.text = "#${p.id}"
+            lossView.text = p.lossPct?.let { TunnelState.formatLossPct(it) } ?: "--"
+            if (p.lossPct != null) {
+                val c = when {
+                    p.lossPct < 1.0 -> R.color.loss_good
+                    p.lossPct < 5.0 -> R.color.loss_warn
+                    else -> R.color.loss_bad
+                }
+                lossView.setTextColor(ContextCompat.getColor(this, c))
+            } else {
+                lossView.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+            rttView.text = if (p.rttMs > 0L) "${p.rttMs} ms" else "-"
+            pktView.text = "↑${p.sent} ↓${p.received}"
+            pathsContainer.addView(row)
+        }
+    }
+
+    private fun renderLogs(lines: List<String>) {
+        logCountText.text = getString(R.string.fmt_log_lines, lines.size)
+        if (lastRenderedLogs === lines) return
+        lastRenderedLogs = lines
+
+        if (lines.isEmpty()) {
+            logText.text = getString(R.string.msg_no_logs)
+            return
+        }
+
+        val errColor = ContextCompat.getColor(this, R.color.log_error)
+        val accentColor = ContextCompat.getColor(this, R.color.log_accent)
+        val sb = SpannableStringBuilder()
+        val display = lines.takeLast(300)
+        for ((idx, line) in display.withIndex()) {
+            val start = sb.length
+            sb.append(line)
+            val end = sb.length
+            when {
+                line.contains("ERROR", ignoreCase = true) ||
+                    line.contains("failed", ignoreCase = true) -> {
+                    sb.setSpan(ForegroundColorSpan(errColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                line.startsWith("per-app:") || line.startsWith("exit-ip:") -> {
+                    sb.setSpan(ForegroundColorSpan(accentColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+            if (idx < display.lastIndex) sb.append('\n')
+        }
+        logText.text = sb
+        if (autoScrollSwitch.isChecked && pageLogs.visibility == View.VISIBLE) {
+            logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
         }
     }
 
@@ -374,6 +664,7 @@ class MainActivity : AppCompatActivity() {
         val cfg = configInput.text.toString()
         if (cfg.isBlank()) {
             TunnelState.setError(getString(R.string.error_empty_config))
+            bottomNav.selectedItemId = R.id.nav_config
             return
         }
         if (TunnelState.loadAppProxyMode(this) == AppProxyMode.ALLOW &&
