@@ -117,7 +117,7 @@ func TestFlowTracker(t *testing.T) {
 
 	// Verify newControl /connections serves tracked flows when flows != nil
 	h := newControl(nil, nil, "", nil, nil, nil, ft, nil)
-	req := httptest.NewRequest(http.MethodGet, "/connections", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/connections", nil)
 	req.RemoteAddr = "127.0.0.1:0"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

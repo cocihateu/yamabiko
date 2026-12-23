@@ -12,6 +12,8 @@ on:
     paths:
       - "mobile/**"
       - "internal/yamabiko/tunnel.go"
+      - "internal/yamabiko/control.go"
+      - "internal/yamabiko/flow_tracker*.go"
       - ".github/workflows/android.yml"
 
 permissions:
