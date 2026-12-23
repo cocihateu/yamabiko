@@ -12,7 +12,7 @@ import (
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 )
 
-type flowKey struct {
+type trackedFlowKey struct {
 	proto   uint8
 	srcPort uint16
 	dst     netip.Addr
@@ -42,7 +42,7 @@ const (
 // platforms (where reading /proc/net/tcp is restricted) can serve /connections.
 type flowTracker struct {
 	mu    sync.Mutex
-	flows map[flowKey]*flowEntry
+	flows map[trackedFlowKey]*flowEntry
 	max   int
 	now   func() time.Time
 }
@@ -52,7 +52,7 @@ func newFlowTracker(max int) *flowTracker {
 		max = defaultMaxTrackedFlows
 	}
 	return &flowTracker{
-		flows: make(map[flowKey]*flowEntry),
+		flows: make(map[trackedFlowKey]*flowEntry),
 		max:   max,
 		now:   time.Now,
 	}
@@ -122,7 +122,7 @@ func (t *flowTracker) RecordOutbound(pkt []byte, route string) {
 		return
 	}
 	nowMs := t.now().UnixMilli()
-	k := flowKey{proto: proto, srcPort: srcPort, dst: dst, dstPort: dstPort}
+	k := trackedFlowKey{proto: proto, srcPort: srcPort, dst: dst, dstPort: dstPort}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -164,7 +164,7 @@ func (t *flowTracker) RecordInbound(pkt []byte) {
 	}
 	nowMs := t.now().UnixMilli()
 	// Inbound src == outbound dst, inbound dstPort == outbound srcPort.
-	k := flowKey{proto: proto, srcPort: dstPort, dst: src, dstPort: srcPort}
+	k := trackedFlowKey{proto: proto, srcPort: dstPort, dst: src, dstPort: srcPort}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -181,7 +181,7 @@ func (t *flowTracker) RecordInbound(pkt []byte) {
 }
 
 func (t *flowTracker) evictOneLocked() {
-	var victim flowKey
+	var victim trackedFlowKey
 	hasVictim := false
 	victimClosed := false
 	var victimMs int64
