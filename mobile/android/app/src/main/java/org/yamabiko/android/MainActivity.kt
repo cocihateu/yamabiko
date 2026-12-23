@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -17,8 +18,10 @@ import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -29,17 +32,28 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import org.yamabiko.core.mobile.Mobile
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -47,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomNav: BottomNavigationView
 
     private lateinit var pageHome: View
+    private lateinit var pageConnections: View
     private lateinit var pageConfig: View
     private lateinit var pageLogs: View
     private lateinit var pageSettings: View
@@ -91,11 +106,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var exportConfigButton: MaterialButton
     private lateinit var templateButton: MaterialButton
 
+    // Connections tab views
+    private lateinit var connSubTabGroup: MaterialButtonToggleGroup
+    private lateinit var connSearchInput: EditText
+    private lateinit var connSummaryText: TextView
+    private lateinit var connRefreshButton: MaterialButton
+    private lateinit var connRecyclerView: RecyclerView
+    private lateinit var connEmptyText: TextView
+
     // Logs tab views
     private lateinit var logCountText: TextView
     private lateinit var autoScrollSwitch: CheckBox
-    private lateinit var copyLogButton: MaterialButton
+    private lateinit var exportLogButton: MaterialButton
     private lateinit var clearLogButton: MaterialButton
+    private lateinit var logLevelChipGroup: ChipGroup
     private lateinit var logScrollView: ScrollView
     private lateinit var logText: TextView
 
@@ -105,7 +129,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ipv4OnlySwitch: MaterialSwitch
     private lateinit var versionText: TextView
 
-    private var lastRenderedLogs: List<String>? = null
+    private var activeTabId: Int = R.id.nav_home
+    private var showNamesSubTab: Boolean = false
+    private var latestConnections: List<ConnectionItem> = emptyList()
+    private var latestNames: NamesSnapshot = NamesSnapshot(false, 0L, 0L, 0L, 0L, emptyList())
+    private val connectionAdapter = ConnectionRowAdapter()
+    private var lastRenderedLogs: List<LogEntry>? = null
+    private var lastRenderedLogLevel: LogLevel? = null
+    private val logTimeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -156,6 +187,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val exportLogLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        val text = buildExportLogText()
+        if (text.isEmpty()) {
+            toast(getString(R.string.msg_no_logs_to_export))
+            return@registerForActivityResult
+        }
+        runCatching {
+            contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(text)
+            } ?: error("cannot write file")
+        }.onSuccess {
+            toast(getString(R.string.msg_export_ok))
+        }.onFailure { err ->
+            toast(getString(R.string.msg_export_failed, err.message ?: "error"))
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -170,10 +221,13 @@ class MainActivity : AppCompatActivity() {
         versionText.text = "v$appVer\n$coreVer"
 
         setupNavigation()
+        setupConnectionsTab()
+        setupLogLevelChips()
         setupListeners()
         syncSummaries()
         observeState()
         startUptimeTicker()
+        startConnectionsPolling()
     }
 
     override fun onResume() {
@@ -187,6 +241,7 @@ class MainActivity : AppCompatActivity() {
         bottomNav = findViewById(R.id.bottomNav)
 
         pageHome = findViewById(R.id.pageHome)
+        pageConnections = findViewById(R.id.pageConnections)
         pageConfig = findViewById(R.id.pageConfig)
         pageLogs = findViewById(R.id.pageLogs)
         pageSettings = findViewById(R.id.pageSettings)
@@ -229,10 +284,18 @@ class MainActivity : AppCompatActivity() {
         exportConfigButton = findViewById(R.id.exportConfigButton)
         templateButton = findViewById(R.id.templateButton)
 
+        connSubTabGroup = findViewById(R.id.connSubTabGroup)
+        connSearchInput = findViewById(R.id.connSearchInput)
+        connSummaryText = findViewById(R.id.connSummaryText)
+        connRefreshButton = findViewById(R.id.connRefreshButton)
+        connRecyclerView = findViewById(R.id.connRecyclerView)
+        connEmptyText = findViewById(R.id.connEmptyText)
+
         logCountText = findViewById(R.id.logCountText)
         autoScrollSwitch = findViewById(R.id.autoScrollSwitch)
-        copyLogButton = findViewById(R.id.copyLogButton)
+        exportLogButton = findViewById(R.id.exportLogButton)
         clearLogButton = findViewById(R.id.clearLogButton)
+        logLevelChipGroup = findViewById(R.id.logLevelChipGroup)
         logScrollView = findViewById(R.id.logScrollView)
         logText = findViewById(R.id.logText)
 
@@ -251,19 +314,71 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTab(itemId: Int) {
+        activeTabId = itemId
         pageHome.visibility = if (itemId == R.id.nav_home) View.VISIBLE else View.GONE
+        pageConnections.visibility = if (itemId == R.id.nav_connections) View.VISIBLE else View.GONE
         pageConfig.visibility = if (itemId == R.id.nav_config) View.VISIBLE else View.GONE
         pageLogs.visibility = if (itemId == R.id.nav_logs) View.VISIBLE else View.GONE
         pageSettings.visibility = if (itemId == R.id.nav_settings) View.VISIBLE else View.GONE
 
         mainToolbar.title = when (itemId) {
+            R.id.nav_connections -> getString(R.string.tab_connections)
             R.id.nav_config -> getString(R.string.tab_config)
             R.id.nav_logs -> getString(R.string.tab_logs)
             R.id.nav_settings -> getString(R.string.tab_settings)
             else -> getString(R.string.app_name)
         }
+        if (itemId == R.id.nav_connections) {
+            renderConnectionsView()
+            lifecycleScope.launch { refreshConnectionsOnce() }
+        }
         if (itemId == R.id.nav_logs && autoScrollSwitch.isChecked) {
             logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun setupConnectionsTab() {
+        connRecyclerView.layoutManager = LinearLayoutManager(this)
+        connRecyclerView.adapter = connectionAdapter
+        connSubTabGroup.check(R.id.btnSubConnections)
+        connSubTabGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            showNamesSubTab = checkedId == R.id.btnSubNames
+            renderConnectionsView()
+            lifecycleScope.launch { refreshConnectionsOnce() }
+        }
+        connSearchInput.doAfterTextChanged { renderConnectionsView() }
+        connRefreshButton.setOnClickListener {
+            lifecycleScope.launch { refreshConnectionsOnce() }
+        }
+    }
+
+    private fun setupLogLevelChips() {
+        val saved = TunnelState.loadLogLevel(this)
+        val initialId = when (saved) {
+            LogLevel.OFF -> R.id.chipLogOff
+            LogLevel.ERROR -> R.id.chipLogError
+            LogLevel.WARN -> R.id.chipLogWarn
+            LogLevel.INFO -> R.id.chipLogInfo
+            LogLevel.DEBUG -> R.id.chipLogDebug
+        }
+        logLevelChipGroup.check(initialId)
+        logLevelChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val newLevel = when (checkedId) {
+                R.id.chipLogOff -> LogLevel.OFF
+                R.id.chipLogError -> LogLevel.ERROR
+                R.id.chipLogWarn -> LogLevel.WARN
+                R.id.chipLogDebug -> LogLevel.DEBUG
+                else -> LogLevel.INFO
+            }
+            val prevLevel = TunnelState.currentLogLevel
+            if (newLevel == prevLevel) return@setOnCheckedStateChangeListener
+            TunnelState.saveLogLevel(this, newLevel)
+            if (newLevel == LogLevel.DEBUG && TunnelState.state.value.status == VpnStatus.CONNECTED) {
+                toast(getString(R.string.msg_log_debug_next_connect))
+            }
+            renderLogs(TunnelState.state.value.logs, force = true)
         }
     }
 
@@ -346,17 +461,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Logs tab
-        copyLogButton.setOnClickListener {
-            val text = TunnelState.state.value.logs.joinToString("\n")
-            if (text.isNotEmpty()) {
-                val cm = getSystemService(ClipboardManager::class.java)
-                cm?.setPrimaryClip(ClipData.newPlainText("yamabiko-log", text))
-                toast(getString(R.string.msg_log_copied))
-            }
+        exportLogButton.setOnClickListener {
+            showExportLogDialog()
         }
 
         clearLogButton.setOnClickListener {
             lastRenderedLogs = null
+            lastRenderedLogLevel = null
             TunnelState.clearLogs()
         }
 
@@ -544,6 +655,11 @@ class MainActivity : AppCompatActivity() {
         renderLanes(st, showLanes)
         renderPaths(st, showPaths)
 
+        // Connections tab
+        if (activeTabId == R.id.nav_connections) {
+            renderConnectionsView()
+        }
+
         // Logs tab
         renderLogs(st.logs)
     }
@@ -626,39 +742,330 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderLogs(lines: List<String>) {
-        logCountText.text = getString(R.string.fmt_log_lines, lines.size)
-        if (lastRenderedLogs === lines) return
-        lastRenderedLogs = lines
+    private fun startConnectionsPolling() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    if (activeTabId == R.id.nav_connections &&
+                        TunnelState.state.value.status == VpnStatus.CONNECTED
+                    ) {
+                        refreshConnectionsOnce()
+                    }
+                    delay(2000L)
+                }
+            }
+        }
+    }
 
-        if (lines.isEmpty()) {
+    private suspend fun refreshConnectionsOnce() {
+        if (TunnelState.state.value.status != VpnStatus.CONNECTED) {
+            latestConnections = emptyList()
+            latestNames = NamesSnapshot(false, 0L, 0L, 0L, 0L, emptyList())
+            renderConnectionsView()
+            return
+        }
+        val fetchNames = showNamesSubTab
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val target = if (fetchNames) "/names" else "/connections"
+                val raw = Mobile.tunnelControl("GET", target, "")
+                val outer = JSONObject(raw)
+                if (outer.optInt("status", 0) == 200) outer.optString("body", "") else ""
+            }.getOrDefault("")
+        }
+        if (result.isEmpty()) return
+        if (fetchNames) {
+            latestNames = TunnelState.parseNamesJson(result)
+        } else {
+            latestConnections = TunnelState.parseConnectionsJson(result)
+        }
+        if (activeTabId == R.id.nav_connections) {
+            renderConnectionsView()
+        }
+    }
+
+    private fun renderConnectionsView() {
+        if (TunnelState.state.value.status != VpnStatus.CONNECTED) {
+            connSummaryText.text = ""
+            connectionAdapter.submit(emptyList())
+            connRecyclerView.visibility = View.GONE
+            connEmptyText.visibility = View.VISIBLE
+            connEmptyText.text = getString(R.string.msg_conn_disconnected)
+            return
+        }
+
+        val query = connSearchInput.text?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
+        if (!showNamesSubTab) {
+            val proxyCount = latestConnections.count { it.route.equals("proxy", true) }
+            val directCount = latestConnections.count { it.route.equals("direct", true) }
+            connSummaryText.text = getString(
+                R.string.fmt_conn_summary,
+                latestConnections.size,
+                proxyCount,
+                directCount
+            )
+            val filtered = latestConnections.filter { item ->
+                query.isEmpty() ||
+                    item.host.lowercase(Locale.US).contains(query) ||
+                    item.remote.lowercase(Locale.US).contains(query) ||
+                    item.proto.lowercase(Locale.US).contains(query) ||
+                    item.route.lowercase(Locale.US).contains(query)
+            }
+            val rows = filtered.map { item ->
+                val title = item.host.ifBlank { item.remote }
+                val metaLeft = if (item.host.isNotBlank()) {
+                    "${item.proto.uppercase(Locale.US)} · ${item.remote}"
+                } else {
+                    item.proto.uppercase(Locale.US)
+                }
+                val metaRight = "↑${TunnelState.formatBytes(item.upBytes)} ↓${TunnelState.formatBytes(item.downBytes)}"
+                val (badge, fg, bg) = routeBadgeStyle(item.route)
+                DisplayConnectionRow(
+                    title = title,
+                    badge = badge,
+                    badgeFg = fg,
+                    badgeBg = bg,
+                    metaLeft = metaLeft,
+                    metaRight = metaRight,
+                    copyValue = title
+                )
+            }
+            connectionAdapter.submit(rows)
+            val hasRows = rows.isNotEmpty()
+            connRecyclerView.visibility = if (hasRows) View.VISIBLE else View.GONE
+            connEmptyText.visibility = if (hasRows) View.GONE else View.VISIBLE
+            connEmptyText.text = getString(R.string.msg_conn_empty)
+        } else {
+            val snap = latestNames
+            connSummaryText.text = getString(
+                R.string.fmt_names_summary,
+                snap.totalQuestions,
+                snap.proxyCount,
+                snap.directCount,
+                snap.cachedCount
+            )
+            val filtered = snap.recent.filter { item ->
+                query.isEmpty() ||
+                    item.name.lowercase(Locale.US).contains(query) ||
+                    item.verdict.lowercase(Locale.US).contains(query) ||
+                    item.routed.lowercase(Locale.US).contains(query) ||
+                    item.addrs.any { it.lowercase(Locale.US).contains(query) }
+            }
+            val rows = filtered.map { item ->
+                val routeKey = when {
+                    item.routed.equals("tunnel", true) -> "proxy"
+                    item.routed.equals("direct", true) -> "direct"
+                    item.verdict.equals("block", true) -> "block"
+                    item.verdict.equals("proxy", true) || item.verdict.equals("foreign", true) -> "proxy"
+                    item.verdict.equals("direct", true) || item.verdict.equals("domestic", true) -> "direct"
+                    else -> ""
+                }
+                val reason = when {
+                    item.by.equals("probe", true) -> getString(R.string.reason_probe)
+                    item.by.isNotBlank() -> item.by
+                    item.asked.equals("domestic", true) -> getString(R.string.reason_domestic)
+                    item.asked.equals("tunnel", true) -> getString(R.string.reason_tunnel)
+                    else -> ""
+                }
+                val firstAddr = item.addrs.firstOrNull().orEmpty()
+                val metaLeft = listOf(firstAddr, reason).filter { it.isNotEmpty() }.joinToString(" · ")
+                val metaRight = if (item.count > 0) "×${item.count}" else ""
+                val (badge, fg, bg) = routeBadgeStyle(routeKey)
+                DisplayConnectionRow(
+                    title = item.name,
+                    badge = badge,
+                    badgeFg = fg,
+                    badgeBg = bg,
+                    metaLeft = metaLeft,
+                    metaRight = metaRight,
+                    copyValue = item.name
+                )
+            }
+            connectionAdapter.submit(rows)
+            val hasRows = rows.isNotEmpty()
+            connRecyclerView.visibility = if (hasRows) View.VISIBLE else View.GONE
+            connEmptyText.visibility = if (hasRows) View.GONE else View.VISIBLE
+            connEmptyText.text = getString(R.string.msg_names_empty)
+        }
+    }
+
+    private fun routeBadgeStyle(route: String): Triple<String, Int, Int> {
+        return when (route.lowercase(Locale.US)) {
+            "proxy", "tunnel" -> Triple(
+                getString(R.string.route_proxy),
+                ContextCompat.getColor(this, R.color.brand_primary),
+                ContextCompat.getColor(this, R.color.brand_primary_container)
+            )
+            "direct" -> Triple(
+                getString(R.string.route_direct),
+                ContextCompat.getColor(this, R.color.status_connected),
+                ContextCompat.getColor(this, R.color.status_connected_bg)
+            )
+            "block" -> Triple(
+                getString(R.string.route_block),
+                ContextCompat.getColor(this, R.color.status_error),
+                ContextCompat.getColor(this, R.color.status_error_bg)
+            )
+            else -> Triple(
+                getString(R.string.route_unknown),
+                ContextCompat.getColor(this, R.color.status_disconnected),
+                ContextCompat.getColor(this, R.color.status_disconnected_bg)
+            )
+        }
+    }
+
+    private fun levelTag(level: LogLevel): String = when (level) {
+        LogLevel.ERROR -> getString(R.string.tag_log_error)
+        LogLevel.WARN -> getString(R.string.tag_log_warn)
+        LogLevel.DEBUG -> getString(R.string.tag_log_debug)
+        else -> getString(R.string.tag_log_info)
+    }
+
+    private fun filteredLogEntries(entries: List<LogEntry>): List<LogEntry> {
+        val level = TunnelState.currentLogLevel
+        if (level == LogLevel.OFF) return emptyList()
+        return entries.filter { it.level.priority <= level.priority }
+    }
+
+    private fun buildExportLogText(): String {
+        val visible = filteredLogEntries(TunnelState.state.value.logs)
+        if (visible.isEmpty()) return ""
+        return visible.joinToString("\n") { entry ->
+            val ts = synchronized(logTimeFormat) { logTimeFormat.format(Date(entry.timestampMs)) }
+            "$ts [${levelTag(entry.level)}] ${entry.message}"
+        }
+    }
+
+    private fun showExportLogDialog() {
+        val text = buildExportLogText()
+        if (text.isEmpty()) {
+            toast(getString(R.string.msg_no_logs_to_export))
+            return
+        }
+        val options = arrayOf(
+            getString(R.string.opt_export_log_file),
+            getString(R.string.opt_export_log_copy)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(R.string.btn_export_log)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> exportLogLauncher.launch("yamabiko-log.txt")
+                    1 -> {
+                        val cm = getSystemService(ClipboardManager::class.java)
+                        cm?.setPrimaryClip(ClipData.newPlainText("yamabiko-log", text))
+                        toast(getString(R.string.msg_log_copied))
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun renderLogs(entries: List<LogEntry>, force: Boolean = false) {
+        val currentLevel = TunnelState.currentLogLevel
+        if (!force && lastRenderedLogs === entries && lastRenderedLogLevel == currentLevel) return
+        lastRenderedLogs = entries
+        lastRenderedLogLevel = currentLevel
+
+        if (currentLevel == LogLevel.OFF) {
+            logCountText.text = getString(R.string.fmt_log_lines, 0)
+            logText.text = getString(R.string.msg_logs_off)
+            return
+        }
+
+        val visible = filteredLogEntries(entries)
+        logCountText.text = getString(R.string.fmt_log_lines, visible.size)
+
+        if (visible.isEmpty()) {
             logText.text = getString(R.string.msg_no_logs)
             return
         }
 
+        val mutedColor = ContextCompat.getColor(this, R.color.log_muted)
         val errColor = ContextCompat.getColor(this, R.color.log_error)
-        val accentColor = ContextCompat.getColor(this, R.color.log_accent)
+        val warnColor = ContextCompat.getColor(this, R.color.log_warn)
+        val infoColor = ContextCompat.getColor(this, R.color.log_accent)
+        val textColor = ContextCompat.getColor(this, R.color.log_text)
         val sb = SpannableStringBuilder()
-        val display = lines.takeLast(300)
-        for ((idx, line) in display.withIndex()) {
-            val start = sb.length
-            sb.append(line)
-            val end = sb.length
-            when {
-                line.contains("ERROR", ignoreCase = true) ||
-                    line.contains("failed", ignoreCase = true) -> {
-                    sb.setSpan(ForegroundColorSpan(errColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                line.startsWith("per-app:") || line.startsWith("exit-ip:") -> {
-                    sb.setSpan(ForegroundColorSpan(accentColor), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
+        val display = visible.takeLast(300)
+        for ((idx, entry) in display.withIndex()) {
+            val ts = synchronized(logTimeFormat) { logTimeFormat.format(Date(entry.timestampMs)) }
+            val tsStart = sb.length
+            sb.append(ts).append(' ')
+            sb.setSpan(ForegroundColorSpan(mutedColor), tsStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+            val tagStart = sb.length
+            sb.append('[').append(levelTag(entry.level)).append("] ")
+            val tagColor = when (entry.level) {
+                LogLevel.ERROR -> errColor
+                LogLevel.WARN -> warnColor
+                LogLevel.DEBUG -> mutedColor
+                else -> infoColor
             }
+            sb.setSpan(ForegroundColorSpan(tagColor), tagStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(StyleSpan(Typeface.BOLD), tagStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+            val msgStart = sb.length
+            sb.append(entry.message)
+            val msgColor = if (entry.level == LogLevel.ERROR) errColor else textColor
+            sb.setSpan(ForegroundColorSpan(msgColor), msgStart, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
             if (idx < display.lastIndex) sb.append('\n')
         }
         logText.text = sb
         if (autoScrollSwitch.isChecked && pageLogs.visibility == View.VISIBLE) {
             logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
         }
+    }
+
+    private data class DisplayConnectionRow(
+        val title: String,
+        val badge: String,
+        val badgeFg: Int,
+        val badgeBg: Int,
+        val metaLeft: String,
+        val metaRight: String,
+        val copyValue: String
+    )
+
+    private inner class ConnectionRowAdapter : RecyclerView.Adapter<ConnectionRowViewHolder>() {
+        private var items: List<DisplayConnectionRow> = emptyList()
+
+        fun submit(newItems: List<DisplayConnectionRow>) {
+            items = newItems
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ConnectionRowViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_connection, parent, false)
+            return ConnectionRowViewHolder(view)
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onBindViewHolder(holder: ConnectionRowViewHolder, position: Int) {
+            val item = items[position]
+            holder.title.text = item.title
+            holder.badge.text = item.badge
+            holder.badge.setTextColor(item.badgeFg)
+            holder.badge.backgroundTintList = ColorStateList.valueOf(item.badgeBg)
+            holder.metaLeft.text = item.metaLeft
+            holder.metaRight.text = item.metaRight
+            holder.itemView.setOnClickListener {
+                val cm = getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("yamabiko-conn", item.copyValue))
+                toast(getString(R.string.msg_copied))
+            }
+        }
+    }
+
+    private class ConnectionRowViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val title: TextView = view.findViewById(R.id.connTitleText)
+        val badge: TextView = view.findViewById(R.id.connRouteBadge)
+        val metaLeft: TextView = view.findViewById(R.id.connMetaLeftText)
+        val metaRight: TextView = view.findViewById(R.id.connMetaRightText)
     }
 
     private fun showExitPicker(

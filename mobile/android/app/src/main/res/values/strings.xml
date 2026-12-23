@@ -3,6 +3,7 @@
     <string name="app_name">yamabiko</string>
 
     <string name="tab_home">Home</string>
+    <string name="tab_connections">Connections</string>
     <string name="tab_config">Config</string>
     <string name="tab_logs">Logs</string>
     <string name="tab_settings">Settings</string>
@@ -18,7 +19,7 @@
     <string name="btn_paste">Paste</string>
     <string name="btn_template">Template</string>
     <string name="btn_save">Save</string>
-    <string name="btn_copy_log">Copy</string>
+    <string name="btn_export_log">Export</string>
     <string name="btn_clear_log">Clear</string>
     <string name="btn_clear_selection">Clear all</string>
 
@@ -80,6 +81,41 @@
     <string name="hint_min_rtt_idle">Min --</string>
     <string name="fmt_min_rtt">Min %1$d ms</string>
     <string name="fmt_log_lines">%1$d lines</string>
+
+    <string name="subtab_connections">Active</string>
+    <string name="subtab_names">Domains</string>
+    <string name="hint_search_connections">Search domain, IP or port</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="msg_conn_disconnected">Disconnected. Connect to view live flows and domain routing.</string>
+    <string name="msg_conn_empty">No matching active connections.</string>
+    <string name="msg_names_empty">No domain routing decisions yet.</string>
+    <string name="route_proxy">Proxy</string>
+    <string name="route_direct">Direct</string>
+    <string name="route_block">Block</string>
+    <string name="route_unknown">Unknown</string>
+    <string name="reason_probe">Auto-probe</string>
+    <string name="reason_domestic">Domestic DNS</string>
+    <string name="reason_tunnel">Tunnel DNS</string>
+    <string name="fmt_conn_summary">%1$d flows · Proxy %2$d · Direct %3$d</string>
+    <string name="fmt_names_summary">Queries %1$d · Proxy %2$d · Direct %3$d · Cached %4$d</string>
+
+    <string name="log_level_off">Off</string>
+    <string name="log_level_error">Error</string>
+    <string name="log_level_warn">Warn</string>
+    <string name="log_level_info">Info</string>
+    <string name="log_level_debug">Debug</string>
+    <string name="tag_log_error">ERROR</string>
+    <string name="tag_log_warn">WARN</string>
+    <string name="tag_log_info">INFO</string>
+    <string name="tag_log_debug">DEBUG</string>
+    <string name="opt_export_log_file">Export log file</string>
+    <string name="opt_export_log_copy">Copy to clipboard</string>
+    <string name="msg_no_logs_to_export">No logs to export</string>
+    <string name="msg_logs_off">Logging is turned off.</string>
+    <string name="msg_log_debug_next_connect">Verbose core debug logs take effect on next connect</string>
+    <string name="log_connecting">Connecting…</string>
+    <string name="log_connected">Connected</string>
+    <string name="log_disconnected">Disconnected</string>
 
     <string name="hint_config">Paste yamabiko TOML configuration (tun-addr, no socks-listen)</string>
     <string name="hint_config_save">Changes take effect on next connect.</string>

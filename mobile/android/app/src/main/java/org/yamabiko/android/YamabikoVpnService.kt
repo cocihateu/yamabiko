@@ -114,6 +114,7 @@ class YamabikoVpnService : VpnService() {
             val appMode = TunnelState.loadAppProxyMode(this)
             val selectedApps = TunnelState.loadAppProxyPackages(this)
             val ipv4Only = TunnelState.loadIpv4Only(this)
+            val logLevel = TunnelState.loadLogLevel(this)
             if (appMode == AppProxyMode.ALLOW && selectedApps.isEmpty()) {
                 finishService(getString(R.string.error_allow_empty))
                 return
@@ -122,6 +123,7 @@ class YamabikoVpnService : VpnService() {
             pollJob?.cancel()
             pollJob = null
             TunnelState.setStatus(VpnStatus.CONNECTING)
+            TunnelState.appendLog(LogLevel.INFO, getString(R.string.log_connecting))
             updateNotification(getString(R.string.status_connecting))
 
             try {
@@ -130,9 +132,14 @@ class YamabikoVpnService : VpnService() {
 
                 val stateDir = File(filesDir, "yamabiko").apply { mkdirs() }
                 if (ipv4Only) {
-                    TunnelState.appendLogs("exit-ip: IPv4-only")
+                    TunnelState.appendLog(LogLevel.INFO, "exit-ip: IPv4-only")
                 }
-                val settingsJson = Mobile.startTunnelDeferredWithOptions(config, stateDir.absolutePath, ipv4Only)
+                val settingsJson = Mobile.startTunnelDeferredWithSettings(
+                    config,
+                    stateDir.absolutePath,
+                    ipv4Only,
+                    logLevel == LogLevel.DEBUG
+                )
                 if (stopping) {
                     runCatching { Mobile.stopTunnel() }
                     finishService(null)
@@ -190,7 +197,7 @@ class YamabikoVpnService : VpnService() {
                                     .onSuccess { applied++ }
                             }
                         }
-                        TunnelState.appendLogs("per-app: BYPASS $applied app(s)")
+                        TunnelState.appendLog(LogLevel.INFO, "per-app: BYPASS $applied app(s)")
                     }
                     AppProxyMode.ALLOW -> {
                         var applied = 0
@@ -203,7 +210,7 @@ class YamabikoVpnService : VpnService() {
                         if (applied == 0) {
                             throw IllegalStateException(getString(R.string.error_allow_empty))
                         }
-                        TunnelState.appendLogs("per-app: ALLOW $applied app(s)")
+                        TunnelState.appendLog(LogLevel.INFO, "per-app: ALLOW $applied app(s)")
                     }
                 }
 
@@ -215,6 +222,7 @@ class YamabikoVpnService : VpnService() {
 
                 drainLogs()
                 TunnelState.setStatus(VpnStatus.CONNECTED)
+                TunnelState.appendLog(LogLevel.INFO, getString(R.string.log_connected))
                 refreshStatus()
                 updateNotification(statusNotificationText())
                 startPolling()
@@ -224,7 +232,7 @@ class YamabikoVpnService : VpnService() {
                 runCatching { Mobile.stopTunnel() }
                 drainLogs()
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-                TunnelState.appendLogs("ERROR: $msg")
+                TunnelState.appendLog(LogLevel.ERROR, msg)
                 finishService(msg)
             }
         }
@@ -282,7 +290,7 @@ class YamabikoVpnService : VpnService() {
                     val lastErr = runCatching { Mobile.tunnelLastError() }.getOrDefault("")
                     drainLogs()
                     val reason = lastErr.ifBlank { getString(R.string.error_tunnel_stopped) }
-                    TunnelState.appendLogs("ERROR: $reason")
+                    TunnelState.appendLog(LogLevel.ERROR, reason)
                     finishService(reason)
                     break
                 }
@@ -313,6 +321,9 @@ class YamabikoVpnService : VpnService() {
     }
 
     private fun finishService(error: String?) {
+        if (error == null && TunnelState.state.value.status != VpnStatus.DISCONNECTED) {
+            TunnelState.appendLog(LogLevel.INFO, getString(R.string.log_disconnected))
+        }
         TunnelState.setStatus(VpnStatus.DISCONNECTED, error)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()

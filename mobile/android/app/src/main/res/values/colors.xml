@@ -31,5 +31,7 @@
     <color name="log_bg">#0F172A</color>
     <color name="log_text">#E2E8F0</color>
     <color name="log_accent">#38BDF8</color>
+    <color name="log_warn">#FBBF24</color>
+    <color name="log_muted">#94A3B8</color>
     <color name="log_error">#F87171</color>
 </resources>

@@ -25,6 +25,52 @@ enum class AppProxyMode {
     ALLOW
 }
 
+enum class LogLevel(val priority: Int) {
+    OFF(0),
+    ERROR(1),
+    WARN(2),
+    INFO(3),
+    DEBUG(4)
+}
+
+data class LogEntry(
+    val timestampMs: Long,
+    val level: LogLevel,
+    val message: String
+)
+
+data class ConnectionItem(
+    val proto: String,
+    val local: String,
+    val remote: String,
+    val host: String,
+    val route: String,
+    val upBytes: Long,
+    val downBytes: Long,
+    val lastSeenMs: Long,
+    val active: Boolean
+)
+
+data class NameDecisionItem(
+    val name: String,
+    val verdict: String,
+    val routed: String,
+    val by: String,
+    val asked: String,
+    val addrs: List<String>,
+    val count: Int,
+    val at: String
+)
+
+data class NamesSnapshot(
+    val enabled: Boolean,
+    val totalQuestions: Long,
+    val proxyCount: Long,
+    val directCount: Long,
+    val cachedCount: Long,
+    val recent: List<NameDecisionItem>
+)
+
 data class LaneInfo(
     val name: String,
     val exit: String,
@@ -65,7 +111,7 @@ data class TunnelUiState(
     val bytesDown: Long = 0L,
     val speedUpBps: Long = 0L,
     val speedDownBps: Long = 0L,
-    val logs: List<String> = emptyList()
+    val logs: List<LogEntry> = emptyList()
 )
 
 object TunnelState {
@@ -75,7 +121,13 @@ object TunnelState {
     private const val KEY_APP_PROXY_PACKAGES = "app_proxy_packages"
     private const val KEY_IPV4_ONLY = "ipv4_only"
     private const val KEY_SHOW_SYSTEM_APPS = "show_system_apps"
+    private const val KEY_LOG_LEVEL = "log_level"
     private const val MAX_LOGS = 500
+
+    @Volatile
+    var currentLogLevel: LogLevel = LogLevel.INFO
+
+    private val goTimestampPrefix = Regex("""^\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}\s+""")
 
     val DEFAULT_CONFIG = """
         nodes = ["tsubasa://CHANGE_ME@192.0.2.1:15300?obfs=tls#main"]
@@ -257,18 +309,160 @@ object TunnelState {
         }
     }
 
-    fun appendLogs(chunk: String) {
-        if (chunk.isBlank()) return
-        val newLines = chunk.lineSequence()
-            .map { it.trimEnd('\r') }
-            .filter { it.isNotEmpty() }
-            .toList()
-        if (newLines.isEmpty()) return
+    fun appendLog(level: LogLevel, message: String) {
+        if (currentLogLevel == LogLevel.OFF) return
+        val clean = message.trimEnd('\r', '\n')
+        if (clean.isEmpty()) return
+        val entry = LogEntry(
+            timestampMs = System.currentTimeMillis(),
+            level = level,
+            message = clean
+        )
         _state.update { current ->
-            val merged = (current.logs + newLines)
+            val merged = current.logs + entry
             val trimmed = if (merged.size > MAX_LOGS) merged.takeLast(MAX_LOGS) else merged
             current.copy(logs = trimmed)
         }
+    }
+
+    fun appendLogs(chunk: String) {
+        if (currentLogLevel == LogLevel.OFF || chunk.isBlank()) return
+        val now = System.currentTimeMillis()
+        val newEntries = chunk.lineSequence()
+            .map { it.trimEnd('\r') }
+            .filter { it.isNotEmpty() }
+            .map { raw ->
+                val msg = raw.replaceFirst(goTimestampPrefix, "")
+                LogEntry(
+                    timestampMs = now,
+                    level = classifyLogLevel(raw, msg),
+                    message = msg
+                )
+            }
+            .toList()
+        if (newEntries.isEmpty()) return
+        _state.update { current ->
+            val merged = current.logs + newEntries
+            val trimmed = if (merged.size > MAX_LOGS) merged.takeLast(MAX_LOGS) else merged
+            current.copy(logs = trimmed)
+        }
+    }
+
+    private fun classifyLogLevel(raw: String, msg: String): LogLevel {
+        val lower = msg.lowercase(Locale.US)
+        return when {
+            msg.startsWith("ERROR:", ignoreCase = true) ||
+                lower.contains("fatal") ||
+                lower.contains("error:") ||
+                lower.contains("failed to") ||
+                lower.contains("cannot ") -> LogLevel.ERROR
+            lower.contains("warning") ||
+                lower.contains("timeout") ||
+                lower.contains("timed out") ||
+                lower.contains("dead") ||
+                lower.contains("retry") ||
+                lower.contains("dropped") ||
+                lower.contains("refused") ||
+                lower.contains("not kept") -> LogLevel.WARN
+            raw.contains("yamabiko ") && !msg.startsWith("yamabiko:") -> LogLevel.DEBUG
+            else -> LogLevel.INFO
+        }
+    }
+
+    fun loadLogLevel(context: Context): LogLevel {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LOG_LEVEL, null)
+        val level = runCatching {
+            if (raw != null) LogLevel.valueOf(raw) else LogLevel.INFO
+        }.getOrDefault(LogLevel.INFO)
+        currentLogLevel = level
+        return level
+    }
+
+    fun saveLogLevel(context: Context, level: LogLevel) {
+        currentLogLevel = level
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LOG_LEVEL, level.name)
+            .apply()
+    }
+
+    fun parseConnectionsJson(raw: String): List<ConnectionItem> {
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        ConnectionItem(
+                            proto = obj.optString("proto", ""),
+                            local = obj.optString("local", ""),
+                            remote = obj.optString("remote", ""),
+                            host = obj.optString("host", ""),
+                            route = obj.optString("route", ""),
+                            upBytes = obj.optLong("up_bytes", 0L).coerceAtLeast(0L),
+                            downBytes = obj.optLong("down_bytes", 0L).coerceAtLeast(0L),
+                            lastSeenMs = obj.optLong("last_seen_ms", 0L),
+                            active = obj.optBoolean("active", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun parseNamesJson(raw: String): NamesSnapshot {
+        return runCatching {
+            val obj = JSONObject(raw)
+            val enabled = obj.optBoolean("enabled", false)
+            val stats = obj.optJSONObject("stats")
+            val recentArr = obj.optJSONArray("recent")
+            val recent = buildList {
+                if (recentArr != null) {
+                    for (i in 0 until recentArr.length()) {
+                        val item = recentArr.optJSONObject(i) ?: continue
+                        val addrsArr = item.optJSONArray("addrs")
+                        val addrs = buildList {
+                            if (addrsArr != null) {
+                                for (j in 0 until addrsArr.length()) {
+                                    val a = addrsArr.optString(j, "")
+                                    if (a.isNotEmpty()) add(a)
+                                }
+                            }
+                        }
+                        add(
+                            NameDecisionItem(
+                                name = item.optString("name", ""),
+                                verdict = item.optString("verdict", ""),
+                                routed = item.optString("routed", ""),
+                                by = item.optString("by", ""),
+                                asked = item.optString("asked", ""),
+                                addrs = addrs,
+                                count = item.optInt("count", 0),
+                                at = item.optString("at", "")
+                            )
+                        )
+                    }
+                }
+            }
+            NamesSnapshot(
+                enabled = enabled,
+                totalQuestions = stats?.optLong("questions", 0L) ?: 0L,
+                proxyCount = (stats?.optLong("proxy", 0L) ?: 0L) + (stats?.optLong("foreign", 0L) ?: 0L),
+                directCount = (stats?.optLong("direct", 0L) ?: 0L) + (stats?.optLong("domestic", 0L) ?: 0L),
+                cachedCount = stats?.optLong("cached", 0L) ?: 0L,
+                recent = recent
+            )
+        }.getOrDefault(
+            NamesSnapshot(
+                enabled = false,
+                totalQuestions = 0L,
+                proxyCount = 0L,
+                directCount = 0L,
+                cachedCount = 0L,
+                recent = emptyList()
+            )
+        )
     }
 
     fun clearLogs() {

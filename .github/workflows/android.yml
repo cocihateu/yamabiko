@@ -41,7 +41,7 @@ jobs:
           go build ./...
           go vet ./...
           go test -race -v ./mobile
-          go test -race -v ./internal/yamabiko -run TestForceIPv4Config
+          go test -race -v ./internal/yamabiko -run "TestForceIPv4Config|TestFlowTracker"
 
       - name: Detect Android NDK and accept SDK licenses
         run: |

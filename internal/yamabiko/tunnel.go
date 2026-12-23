@@ -83,6 +83,8 @@ type TunnelOptions struct {
 	// text, for platforms (Android VpnService) that never install the
 	// domestic CIDR exclusion list in the OS routing table.
 	ClientSplit bool
+	// Verbose enables relay and calibration debug logging.
+	Verbose bool
 }
 
 // Tunnel is a running tunnel, as RunTunnel's ready is given it.
@@ -169,7 +171,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if doc.Bool("apps.enabled", false) {
 		return errors.New("rules by application ([apps]) need a system that says whose a connection is: not where the adapter is the system's")
 	}
-	pre, err := prepare(doc, false)
+	pre, err := prepare(doc, opt.Verbose)
 	if err != nil {
 		return err
 	}
@@ -229,7 +231,9 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		return err
 	}
 
+	tracker := newFlowTracker(defaultMaxTrackedFlows)
 	sys := newSystemDevice(dev, blockIPv6(doc), carryIPv6(doc))
+	sys.tracker = tracker
 	toApps := sys.toApps
 
 	// Direct connections end in a stack here and are opened again outside.
@@ -239,7 +243,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	}
 	go outside.Run(ctx)
 	defer outside.Close()
-	dr := &directRouter{static: directSet, engine: outside, hosts: map[netip.Addr]bool{}}
+	dr := &directRouter{static: directSet, engine: outside, hosts: map[netip.Addr]bool{}, tracker: tracker}
 	if split == splitSystem {
 		dr.kept = directSet // the system keeps these outside: an address among them cannot be brought in
 	}
@@ -333,7 +337,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	if desk != nil {
 		sys.routers = append(sys.routers, desk)
 	}
-	sys.routers = append(sys.routers, dr, streams)
+	sys.routers = append(sys.routers, dr, &flowTrackRouter{tracker: tracker, route: "proxy"}, streams)
 	go sys.pump(ctx)
 
 	mux := newTunMux(sys)
@@ -417,7 +421,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	log.Printf("yamabiko: the system's adapter: %s/%d mtu %d, %d networks to keep outside (route.split = %q), resolvers %v",
 		settings.Address, settings.Prefix, settings.MTU, len(settings.Outside), split, settings.DNS)
 	if ready != nil {
-		ready(settings, &Tunnel{control: newControl(live, live.names, "", nil, outside, desk, stop)})
+		ready(settings, &Tunnel{control: newControl(live, live.names, "", nil, outside, desk, tracker, stop)})
 	}
 
 	select {
@@ -437,6 +441,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 type systemDevice struct {
 	dev     relay.PacketIO
 	routers relay.Routers
+	tracker *flowTracker
 	refuse6 bool
 	carry6  bool
 	v6      tun.Refuser6
@@ -663,6 +668,9 @@ func (f dialFunc) DialContext(ctx context.Context, network, addr string) (net.Co
 // toApps writes a packet to the adapter, towards the applications: the
 // tunnel, the desk and the stacks all do.
 func (d *systemDevice) toApps(pkt []byte) error {
+	if d.tracker != nil {
+		d.tracker.RecordInbound(pkt)
+	}
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
 	return d.dev.WritePacket(pkt)
@@ -677,8 +685,9 @@ func (d *systemDevice) Close() error { return nil } // the adapter is the system
 type directRouter struct {
 	static *names.Set                          // the direct networks
 	kept   *names.Set                          // those the system keeps outside the adapter: their packets do not come here
-	listed func(netip.Addr) (*names.Rule, int) // the rule of a list's network that holds an address; nil without the desk
-	engine interface{ Inject(pkt []byte) }
+	listed  func(netip.Addr) (*names.Rule, int) // the rule of a list's network that holds an address; nil without the desk
+	engine  interface{ Inject(pkt []byte) }
+	tracker *flowTracker
 
 	mu    sync.Mutex
 	hosts map[netip.Addr]bool // single addresses: true through the tunnel, false outside
@@ -726,6 +735,9 @@ func (r *directRouter) RouteOutbound(pkt []byte) bool {
 	}
 	if !r.outside(netip.AddrFrom4([4]byte(pkt[16:20]))) {
 		return true
+	}
+	if r.tracker != nil {
+		r.tracker.RecordOutbound(pkt, "direct")
 	}
 	r.engine.Inject(pkt) // TCP and UDP; anything else for an address outside is dropped
 	return false

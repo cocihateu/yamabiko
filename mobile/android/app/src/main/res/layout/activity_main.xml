@@ -29,6 +29,13 @@
             android:layout_height="match_parent" />
 
         <include
+            android:id="@+id/pageConnections"
+            layout="@layout/page_connections"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
             android:id="@+id/pageConfig"
             layout="@layout/page_config"
             android:layout_width="match_parent"

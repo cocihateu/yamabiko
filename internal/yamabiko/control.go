@@ -46,11 +46,17 @@ type nodeStat struct {
 
 // connView is one row of the live connections table (GET /connections).
 type connView struct {
-	Proto  string `json:"proto"`
-	Local  string `json:"local"`
-	Remote string `json:"remote"`
-	PID    uint32 `json:"pid"`
-	App    string `json:"app"`
+	Proto      string `json:"proto"`
+	Local      string `json:"local"`
+	Remote     string `json:"remote"`
+	PID        uint32 `json:"pid"`
+	App        string `json:"app"`
+	Host       string `json:"host,omitempty"`
+	Route      string `json:"route,omitempty"`
+	UpBytes    uint64 `json:"up_bytes,omitempty"`
+	DownBytes  uint64 `json:"down_bytes,omitempty"`
+	LastSeenMs int64  `json:"last_seen_ms,omitempty"`
+	Active     bool   `json:"active,omitempty"`
 }
 
 // runControl starts yamabiko's local control plane (and the seed of its GUI): a
@@ -132,7 +138,7 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 		return nil, "", err
 	}
 	srv := &http.Server{
-		Handler:           newControl(cli, exits, cfgPath, engine, ns, desk, quit),
+		Handler:           newControl(cli, exits, cfgPath, engine, ns, desk, nil, quit),
 		ConnContext:       markSocket,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -157,7 +163,7 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 // requests. A run with no address to listen on -- inside a phone's VPN
 // service, where another application could reach a local port -- asks it
 // directly (Tunnel.Control).
-func newControl(cli relay.Transport, exits []string, cfgPath string, engine *appengine.Engine, ns *netstack.Engine, desk *names.Desk, quit func()) http.Handler {
+func newControl(cli relay.Transport, exits []string, cfgPath string, engine *appengine.Engine, ns *netstack.Engine, desk *names.Desk, flows *flowTracker, quit func()) http.Handler {
 	var configMu sync.Mutex // serializes config read-modify-write operations
 	status := func() map[string]any {
 		i := cli.ActiveServer()
@@ -556,6 +562,10 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 	})
 	mux.HandleFunc("/connections", func(w http.ResponseWriter, r *http.Request) {
 		if !requireGET(w, r) {
+			return
+		}
+		if flows != nil {
+			writeJSON(w, flows.Snapshot(desk))
 			return
 		}
 		m := procmatch.New()

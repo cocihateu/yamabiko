@@ -3,6 +3,7 @@
     <string name="app_name">yamabiko</string>
 
     <string name="tab_home">概览</string>
+    <string name="tab_connections">连接</string>
     <string name="tab_config">配置</string>
     <string name="tab_logs">日志</string>
     <string name="tab_settings">设置</string>
@@ -18,7 +19,7 @@
     <string name="btn_paste">粘贴</string>
     <string name="btn_template">模板</string>
     <string name="btn_save">保存</string>
-    <string name="btn_copy_log">复制</string>
+    <string name="btn_export_log">导出</string>
     <string name="btn_clear_log">清空</string>
     <string name="btn_clear_selection">清空全部</string>
 
@@ -80,6 +81,41 @@
     <string name="hint_min_rtt_idle">最小 --</string>
     <string name="fmt_min_rtt">最小 %1$d ms</string>
     <string name="fmt_log_lines">%1$d 行</string>
+
+    <string name="subtab_connections">活跃连接</string>
+    <string name="subtab_names">域名分流</string>
+    <string name="hint_search_connections">搜索域名、IP 或端口</string>
+    <string name="btn_refresh">刷新</string>
+    <string name="msg_conn_disconnected">未连接，连接后可查看实时连接与域名分流。</string>
+    <string name="msg_conn_empty">暂无匹配的活跃连接。</string>
+    <string name="msg_names_empty">暂无域名分流记录。</string>
+    <string name="route_proxy">代理</string>
+    <string name="route_direct">直连</string>
+    <string name="route_block">拦截</string>
+    <string name="route_unknown">未知</string>
+    <string name="reason_probe">自动探测</string>
+    <string name="reason_domestic">国内解析</string>
+    <string name="reason_tunnel">隧道解析</string>
+    <string name="fmt_conn_summary">%1$d 条连接 · 代理 %2$d · 直连 %3$d</string>
+    <string name="fmt_names_summary">查询 %1$d · 代理 %2$d · 直连 %3$d · 缓存 %4$d</string>
+
+    <string name="log_level_off">关闭</string>
+    <string name="log_level_error">错误</string>
+    <string name="log_level_warn">警告</string>
+    <string name="log_level_info">信息</string>
+    <string name="log_level_debug">调试</string>
+    <string name="tag_log_error">错误</string>
+    <string name="tag_log_warn">警告</string>
+    <string name="tag_log_info">信息</string>
+    <string name="tag_log_debug">调试</string>
+    <string name="opt_export_log_file">导出日志文件</string>
+    <string name="opt_export_log_copy">复制到剪贴板</string>
+    <string name="msg_no_logs_to_export">当前没有可导出的日志</string>
+    <string name="msg_logs_off">日志已关闭。</string>
+    <string name="msg_log_debug_next_connect">调试日志将在下次连接时启用底层详细输出</string>
+    <string name="log_connecting">正在连接…</string>
+    <string name="log_connected">已连接</string>
+    <string name="log_disconnected">已断开</string>
 
     <string name="hint_config">粘贴 yamabiko TOML 配置（需包含 tun-addr，不要设置 socks-listen）</string>
     <string name="hint_config_save">修改将在下次连接时生效。</string>

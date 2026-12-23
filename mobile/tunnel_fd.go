@@ -124,6 +124,13 @@ func StartTunnelDeferred(config, stateDir string) (string, error) {
 // runtime overrides (ipv4Only blocks IPv6 and strips any IPv6 tunnel address
 // without modifying the saved configuration).
 func StartTunnelDeferredWithOptions(config, stateDir string, ipv4Only bool) (string, error) {
+	return StartTunnelDeferredWithSettings(config, stateDir, ipv4Only, false)
+}
+
+// StartTunnelDeferredWithSettings is StartTunnelDeferred with optional
+// runtime overrides (ipv4Only blocks IPv6 and strips any IPv6 tunnel address;
+// verbose enables relay/calibration debug logging).
+func StartTunnelDeferredWithSettings(config, stateDir string, ipv4Only, verbose bool) (string, error) {
 	tunnel.Lock()
 	if tunnel.cancel != nil {
 		tunnel.Unlock()
@@ -142,7 +149,7 @@ func StartTunnelDeferredWithOptions(config, stateDir string, ipv4Only bool) (str
 	ready := make(chan up, 1)
 	failed := make(chan error, 1)
 	go func() {
-		err := yamabiko.RunTunnel(ctx, []byte(config), dev, yamabiko.TunnelOptions{StateDir: stateDir, IPv4Only: ipv4Only, ClientSplit: true},
+		err := yamabiko.RunTunnel(ctx, []byte(config), dev, yamabiko.TunnelOptions{StateDir: stateDir, IPv4Only: ipv4Only, ClientSplit: true, Verbose: verbose},
 			func(s yamabiko.TunnelSettings, t *yamabiko.Tunnel) { ready <- up{s, t} })
 		_ = dev.Close()
 		tunnel.Lock()
